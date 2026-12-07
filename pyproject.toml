@@ -1,0 +1,18 @@
+[project]
+name = "bel-trans"
+version = "0.1.0"
+description = "Telegram-бот для поиска билетов на поезд и автобус по Беларуси"
+requires-python = ">=3.11"
+dependencies = [
+    "aiogram>=3.20,<4",
+    "httpx>=0.28,<1",
+    "beautifulsoup4>=4.12,<5",
+    "dateparser>=1.2,<2",
+    "pydantic-settings>=2.6,<3",
+    "aiosqlite>=0.20,<1",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["bots/tickets/tests"]
