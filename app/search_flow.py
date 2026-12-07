@@ -15,10 +15,19 @@ from aiogram.types import CallbackQuery, Message
 from . import storage
 from .adapters.atlasbus import search_url as atlas_search_url
 from .adapters.pass_rw import public_search_url as bzd_public_url
-from .formatting import format_results_page
-from .keyboards import calendar_kb, cities_kb, recent_kb, results_kb, transport_kb
+from .formatting import format_journeys, format_results_page
+from .keyboards import (
+    calendar_kb,
+    cities_kb,
+    recent_kb,
+    results_kb,
+    transfer_confirm_kb,
+    transfer_results_kb,
+    transport_kb,
+)
 from .owner import is_owner
 from .search import search_all
+from .transfers import search_one_transfer
 
 log = logging.getLogger(__name__)
 router = Router()
@@ -414,6 +423,109 @@ async def _run_search(callback: CallbackQuery, state: FSMContext, mode: str) -> 
             atlas_url=atlas_url,
             bzd_url=bzd_url,
         ),
+    )
+
+
+@router.callback_query(F.data.startswith("transfer:"))
+async def cb_transfer(callback: CallbackQuery, state: FSMContext) -> None:
+    if not await _allowed(callback):
+        return
+
+    token = callback.data.split(":", 1)[1]
+    trips = await storage.get_search(token)
+    meta = await storage.get_search_meta(token)
+    if trips is None:
+        await callback.answer("Поиск устарел, начни заново", show_alert=True)
+        return
+
+    from_city = str(meta.get("from_city", ""))
+    to_city = str(meta.get("to_city", ""))
+    try:
+        on_date = date.fromisoformat(str(meta["date"]))
+    except (KeyError, ValueError):
+        await callback.answer("Поиск устарел, начни заново", show_alert=True)
+        return
+
+    await callback.answer()
+    text = (
+        "🧭 <b>Поиск с пересадками</b>\n\n"
+        f"{_esc(from_city)} → {_esc(to_city)} · {on_date:%d.%m}\n\n"
+        "Это несколько запросов и может занять 20–40 секунд."
+    )
+    await _render(callback, text, transfer_confirm_kb(token))
+
+
+@router.callback_query(F.data.startswith("transfer_go:"))
+async def cb_transfer_go(callback: CallbackQuery, state: FSMContext) -> None:
+    if not await _allowed(callback):
+        return
+
+    token = callback.data.split(":", 1)[1]
+    trips = await storage.get_search(token)
+    meta = await storage.get_search_meta(token)
+    if trips is None:
+        await callback.answer("Поиск устарел, начни заново", show_alert=True)
+        return
+
+    from_city = str(meta.get("from_city", ""))
+    to_city = str(meta.get("to_city", ""))
+    mode = str(meta.get("transport", "all"))
+    try:
+        on_date = date.fromisoformat(str(meta["date"]))
+    except (KeyError, ValueError):
+        await callback.answer("Поиск устарел, начни заново", show_alert=True)
+        return
+
+    sources = (
+        None
+        if mode == "all"
+        else ({"pass_rw"} if mode == "train" else {"atlasbus"})
+    )
+
+    await callback.answer()
+    await _render(callback, "🧭 Ищу варианты с пересадкой…")
+
+    try:
+        journeys = await search_one_transfer(from_city, to_city, on_date, sources)
+    except Exception as exc:
+        log.exception("Ошибка поиска пересадок")
+        await _render(callback, f"Ошибка поиска пересадок: {_esc(exc)}")
+        return
+
+    text = format_journeys(journeys, from_city, to_city, on_date)
+
+    legs = []
+    seen: set[str] = set()
+    for journey in journeys:
+        for leg in journey.legs:
+            if leg.trip_key not in seen:
+                seen.add(leg.trip_key)
+                legs.append(leg)
+
+    leg_token = secrets.token_urlsafe(6)
+    await storage.save_search(
+        leg_token,
+        legs,
+        {
+            "from_city": from_city,
+            "to_city": to_city,
+            "date": on_date.isoformat(),
+            "transport": mode,
+            "errors": {},
+        },
+    )
+
+    await state.update_data(
+        from_city=from_city,
+        to_city=to_city,
+        date=on_date.isoformat(),
+        step="results",
+    )
+
+    await _render(
+        callback,
+        text,
+        transfer_results_kb(leg_token, token, legs),
     )
 
 

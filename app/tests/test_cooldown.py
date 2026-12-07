@@ -4,8 +4,8 @@ import time
 
 import pytest
 
-from bots.tickets.adapters import pass_rw
-from bots.tickets.adapters.base import SourceUnavailable
+from app.adapters import pass_rw
+from app.adapters.base import SourceUnavailable
 
 
 @pytest.mark.asyncio

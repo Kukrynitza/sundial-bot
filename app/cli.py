@@ -38,7 +38,7 @@ def main() -> None:
         sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
     parser = argparse.ArgumentParser(
-        prog="python -m bots.tickets.cli",
+        prog="python -m app.cli",
         description="Поиск билетов на поезд и автобус",
     )
     parser.add_argument("from_city", help="Откуда, например Минск")

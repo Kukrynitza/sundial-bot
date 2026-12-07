@@ -4,7 +4,7 @@ import html
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
-from .models import Trip
+from .models import Journey, Trip
 from .result import SearchResult
 
 MONTHS = [
@@ -297,6 +297,69 @@ def format_results_page(
     lines.append("")
     lines.append(f"Стр. {page}/{total_pages}")
     return "\n".join(lines), total_pages, page_items
+
+
+def format_journeys(
+    journeys: list[Journey],
+    from_city: str,
+    to_city: str,
+    on_date: date,
+) -> str:
+    lines: list[str] = [
+        (
+            f"🧭 <b>{html.escape(from_city)} → {html.escape(to_city)}</b>"
+            f" · {format_date_ru(on_date)}"
+        ),
+    ]
+
+    if not journeys:
+        lines.append("")
+        lines.append("Вариантов с пересадкой не нашёл.")
+        return "\n".join(lines)
+
+    for index, journey in enumerate(journeys, 1):
+        lines.append("")
+        lines.append(
+            f"<b>Вариант {index}</b> · через "
+            f"{html.escape(', '.join(journey.transfer_cities))}"
+        )
+
+        for leg_index, leg in enumerate(journey.legs):
+            icon = "🚆" if leg.transport == "train" else "🚌"
+            head = (
+                f"{icon} <b>{leg.departure:%H:%M} → {arrival_label(leg)}</b>"
+                f" · {html.escape(leg.from_city)} → {html.escape(leg.to_city)}"
+            )
+            if leg.trip_number:
+                head += f" · {html.escape(leg.trip_number.strip())}"
+            lines.append(head)
+
+            for option in leg.options:
+                parts = [html.escape(option.label)]
+                if option.seats is not None:
+                    parts.append(seats_label(option.seats))
+                if option.price is not None:
+                    parts.append(format_price(option.price, option.currency))
+                lines.append("  " + " · ".join(parts))
+
+            if leg.carrier and leg.carrier != "БЖД":
+                lines.append("  " + html.escape(leg.carrier.strip()))
+
+            if leg_index < len(journey.legs) - 1:
+                wait = journey.legs[leg_index + 1].departure - leg.arrival
+                lines.append(f"  ⏳ Пересадка {format_duration(wait)}")
+
+        total_parts = [f"⏱ {format_duration(journey.total_duration)}"]
+        if journey.total_price is not None:
+            total_parts.append(format_price(journey.total_price, journey.currency))
+        if journey.min_seats is not None:
+            if journey.min_seats > 0:
+                total_parts.append(f"минимум {seats_label(journey.min_seats)}")
+            else:
+                total_parts.append("есть проданный участок")
+        lines.append("  " + " · ".join(total_parts))
+
+    return "\n".join(lines)
 
 
 def split_for_telegram(text: str, limit: int = 3800) -> list[str]:

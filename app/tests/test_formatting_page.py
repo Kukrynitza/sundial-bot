@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from datetime import date
 
-from bots.tickets.formatting import format_results_page
-from bots.tickets.tests.helpers import make_trip
+from app.formatting import format_results_page
+from app.tests.helpers import make_trip
 
 
 def test_results_page_pagination() -> None:

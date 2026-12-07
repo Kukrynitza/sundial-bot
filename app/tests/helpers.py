@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from decimal import Decimal
 
-from bots.tickets.models import SeatOption, Trip
+from app.models import SeatOption, Trip
 
 
 def make_trip(

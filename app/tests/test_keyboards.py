@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from bots.tickets.keyboards import (
+from app.keyboards import (
     calendar_kb,
     cities_kb,
     main_menu_kb,
@@ -11,7 +11,7 @@ from bots.tickets.keyboards import (
     transport_kb,
     watches_kb,
 )
-from bots.tickets.tests.helpers import make_trip
+from app.tests.helpers import make_trip
 
 
 def _buttons(keyboard):

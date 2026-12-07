@@ -1,5 +1,5 @@
 [project]
-name = "bel-trans"
+name = "sundial"
 version = "0.1.0"
 description = "Telegram-бот для поиска билетов на поезд и автобус по Беларуси"
 requires-python = ">=3.11"
@@ -15,4 +15,4 @@ dependencies = [
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-testpaths = ["bots/tickets/tests"]
+testpaths = ["app/tests"]

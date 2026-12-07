@@ -49,14 +49,14 @@ OWNER_ID=твой_telegram_id
 Поиск из консоли, без Telegram:
 
 ```powershell
-python -m bots.tickets.cli Минск Гомель 2026-12-09
-python -m bots.tickets.cli "Минск" "Витебск" завтра
+python -m app.cli Минск Гомель 2026-12-09
+python -m app.cli "Минск" "Витебск" завтра
 ```
 
 Telegram-бот:
 
 ```powershell
-python -m bots.tickets.bot
+python -m app.bot
 ```
 
 Или просто дважды кликни **`start_bot.bat`** в корне проекта — окно само запустит бота и покажет ошибку, если что-то не так.
@@ -105,7 +105,7 @@ PASS_RW_USE_GOOGLE_PROXY=0
 ## Структура
 
 ```
-bots/tickets/
+app/
 ├─ adapters/
 │  ├─ atlasbus.py     # JSON API AtlasBus
 │  └─ pass_rw.py      # HTML + PHP-блок + JS-cookie БЧ

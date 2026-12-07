@@ -10,7 +10,7 @@ if not exist ".venv\Scripts\python.exe" (
 )
 
 echo Запускаю Sundial...
-".venv\Scripts\python.exe" -m bots.tickets.bot
+".venv\Scripts\python.exe" -m app.bot
 
 echo.
 echo Бот остановился. Код выхода: %errorlevel%

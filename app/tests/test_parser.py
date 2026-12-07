@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from bots.tickets.parser import parse_query
+from app.parser import parse_query
 
 NOW = datetime(2026, 12, 7, 12, 0)
 

@@ -58,3 +58,17 @@ class Trip:
     @property
     def is_sold_out(self) -> bool:
         return not self.has_seats
+
+
+@dataclass(slots=True)
+class Journey:
+    legs: list[Trip]
+    transfer_cities: list[str]
+    total_duration: timedelta
+    total_price: Decimal | None
+    currency: str | None
+    min_seats: int | None
+
+    @property
+    def transfers(self) -> int:
+        return max(0, len(self.legs) - 1)

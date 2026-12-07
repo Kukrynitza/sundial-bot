@@ -435,6 +435,13 @@ def parse_trains(
         if not train_number:
             continue
 
+        number_el = row.select_one(".train-number")
+        display_number = (
+            number_el.get_text(" ", strip=True)
+            if number_el is not None
+            else train_number
+        )
+
         route_input = row.select_one("input.js-sch-item-route")
         route: dict[str, Any] | None = None
         if route_input is not None and route_input.get("value"):
@@ -499,7 +506,7 @@ def parse_trains(
                 options=options,
                 buy_url=buy_url,
                 trip_key=trip_key,
-                trip_number=train_number,
+                trip_number=display_number,
                 raw={
                     "train_id": train_id,
                     "train_type": row.get("data-train-type"),

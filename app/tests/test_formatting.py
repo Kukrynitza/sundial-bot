@@ -3,14 +3,14 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
-from bots.tickets.adapters.atlasbus import AtlasBusAdapter
-from bots.tickets.formatting import (
+from app.adapters.atlasbus import AtlasBusAdapter
+from app.formatting import (
     format_result_html,
     format_trip_notification,
     seats_label,
 )
-from bots.tickets.models import SeatOption, Trip
-from bots.tickets.result import SearchResult
+from app.models import SeatOption, Trip
+from app.result import SearchResult
 
 
 def make_trip(*, seats: int) -> Trip:

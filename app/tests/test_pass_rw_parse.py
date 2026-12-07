@@ -3,8 +3,8 @@ from __future__ import annotations
 from datetime import date, timedelta
 from pathlib import Path
 
-from bots.tickets.adapters.pass_rw import _dedupe_trips, parse_trains
-from bots.tickets.tests.helpers import make_trip
+from app.adapters.pass_rw import _dedupe_trips, parse_trains
+from app.tests.helpers import make_trip
 
 FIXTURE = Path(__file__).parent / "fixtures" / "route_minsk_gomel.html"
 

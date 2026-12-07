@@ -5,8 +5,8 @@ from decimal import Decimal
 
 import pytest
 
-from bots.tickets import storage
-from bots.tickets.models import SeatOption, Trip
+from app import storage
+from app.models import SeatOption, Trip
 
 
 def sample_trip() -> Trip:

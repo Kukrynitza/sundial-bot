@@ -244,6 +244,15 @@ def results_kb(
             ]
         )
 
+    rows.append(
+        [
+            InlineKeyboardButton(
+                text="🧭 С пересадками",
+                callback_data=f"transfer:{token}",
+            )
+        ]
+    )
+
     links: list[InlineKeyboardButton] = []
     if atlas_url:
         links.append(InlineKeyboardButton(text="🔎 AtlasBus", url=atlas_url))
@@ -258,6 +267,64 @@ def results_kb(
             InlineKeyboardButton(text="❌ Закрыть", callback_data="flow_cancel"),
         ]
     )
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def transfer_confirm_kb(token: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="🔎 Искать",
+                    callback_data=f"transfer_go:{token}",
+                ),
+                InlineKeyboardButton(text="❌ Отмена", callback_data="flow_cancel"),
+            ]
+        ]
+    )
+
+
+def transfer_results_kb(
+    leg_token: str,
+    origin_token: str,
+    legs: list[Trip],
+) -> InlineKeyboardMarkup:
+    rows: list[list[InlineKeyboardButton]] = []
+    sold_out = [(index, leg) for index, leg in enumerate(legs) if leg.is_sold_out]
+
+    for index, leg in sold_out:
+        label = f"🔔 {leg.departure:%H:%M} {leg.from_city} → {leg.to_city}"
+        if len(label) > 60:
+            label = label[:59] + "…"
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=label,
+                    callback_data=f"watch:{leg_token}:{index}",
+                )
+            ]
+        )
+
+    if sold_out:
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text="🔔 Следить за всеми",
+                    callback_data=f"watch_all:{leg_token}",
+                )
+            ]
+        )
+
+    rows.append(
+        [
+            InlineKeyboardButton(
+                text="🔁 Обновить",
+                callback_data=f"transfer_go:{origin_token}",
+            ),
+            InlineKeyboardButton(text="🗓 Другая дата", callback_data="flow_date"),
+        ]
+    )
+    rows.append([InlineKeyboardButton(text="❌ Закрыть", callback_data="flow_cancel")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 

@@ -4,8 +4,8 @@ import asyncio
 
 import pytest
 
-from bots.tickets import storage
-from bots.tickets.tests.helpers import make_trip
+from app import storage
+from app.tests.helpers import make_trip
 
 
 @pytest.mark.asyncio

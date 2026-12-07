@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from bots.tickets.php_serialize import as_list, loads
+from app.php_serialize import as_list, loads
 
 
 def test_simple_array() -> None:

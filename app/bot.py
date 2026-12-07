@@ -214,6 +214,33 @@ async def callback_watch(callback: CallbackQuery) -> None:
         )
 
 
+@router.callback_query(F.data.startswith("watch_all:"))
+async def callback_watch_all(callback: CallbackQuery) -> None:
+    if not await is_owner(callback.from_user.id):
+        return
+
+    token = callback.data.split(":", 1)[1]
+    trips = await storage.get_search(token)
+    if trips is None:
+        await callback.answer("Поиск устарел, начни заново", show_alert=True)
+        return
+
+    count = 0
+    for trip in trips:
+        if trip.is_sold_out:
+            await storage.add_watch(
+                callback.from_user.id,
+                trip,
+                trip.departure.date().isoformat(),
+            )
+            count += 1
+
+    if count:
+        await callback.answer(f"Слежу за {count} участками")
+    else:
+        await callback.answer("Проданных участков нет")
+
+
 async def _refresh_watches_message(callback: CallbackQuery) -> None:
     if callback.message is None:
         return
