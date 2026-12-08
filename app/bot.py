@@ -7,6 +7,7 @@ from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 
+from app.core import topics
 from app.core.commands import collect_commands
 from app.core.config import settings
 from app.core.db import init_core
@@ -50,6 +51,11 @@ async def main() -> None:
         log.info("Подсказки команд установлены: %s", ", ".join(c.command for c in commands))
     except Exception:
         log.exception("Не удалось установить подсказки команд")
+
+    try:
+        await topics.setup(bot)
+    except Exception:
+        log.exception("Не удалось подготовить темы группы")
 
     scheduler_task = asyncio.create_task(scheduler.run())
 

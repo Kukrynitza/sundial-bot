@@ -42,6 +42,18 @@ TASKS_WEBAPP_URL=https://script.google.com/macros/s/.../exec
 TASKS_WEBAPP_SECRET=...
 ```
 
+Необязательно — группа с темами:
+
+```env
+GROUP_CHAT_ID=-1001234567890
+```
+
+1. Создай **приватную** группу и включи в ней **«Темы»**.
+2. Добавь бота и сделай админом с правом **«Управлять темами»**.
+3. В группе отправь **`/chatid`** и скопируй `ID чата` в `GROUP_CHAT_ID`.
+4. Бот сам создаст темы **Транспорт** и **Календарь**, задачи и служебное
+   пойдут в **General**. Без `GROUP_CHAT_ID` всё работает в личке.
+
 `BOT_TOKEN`, `GEMINI_API_KEY` и `TASKS_WEBAPP_SECRET` отметь как **Secret**.
 Для задач сначала настрой Apps Script: `app/modules/tasks/README.md`.
 В Apps Script включи **Services → Tasks API** и создай список и календарь

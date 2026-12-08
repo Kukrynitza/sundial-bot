@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     tasks_webapp_url: str = ""
     tasks_webapp_secret: str = ""
 
+    group_chat_id: int | None = None
+
     @property
     def allowed_ids(self) -> set[int]:
         raw = self.allowed_user_ids.strip()

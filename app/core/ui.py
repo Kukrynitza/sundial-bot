@@ -192,4 +192,16 @@ def build_ui_router(modules: Sequence[Module]) -> Router:
             return
         await message.answer(help_text, reply_markup=main_menu_reply_kb())
 
+    @router.message(Command("chatid"))
+    async def cmd_chatid(message: Message) -> None:
+        if not await is_owner(message.from_user.id):
+            return
+        thread = message.message_thread_id
+        forum = "да" if getattr(message.chat, "is_forum", False) else "нет"
+        await message.answer(
+            f"ID чата: <code>{message.chat.id}</code>\n"
+            f"Тема: <code>{thread if thread is not None else '—'}</code>\n"
+            f"Форум: {forum}"
+        )
+
     return router

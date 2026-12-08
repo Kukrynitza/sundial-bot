@@ -9,6 +9,7 @@ from typing import Any
 from aiogram import Bot
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
+from app.core import topics
 from app.core.config import settings
 from app.core.owner import get_owner_id
 from app.core.ui import nav_rows
@@ -152,8 +153,9 @@ async def _notify(bot: Bot, watch: dict[str, Any], trip: Trip) -> None:
     )
 
     try:
-        await bot.send_message(
-            owner,
+        await topics.send(
+            bot,
+            topics.TRANSPORT,
             format_trip_notification(trip),
             reply_markup=keyboard,
             disable_web_page_preview=True,
