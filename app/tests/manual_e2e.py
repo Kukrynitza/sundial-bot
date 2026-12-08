@@ -179,7 +179,7 @@ async def main() -> None:
     step = await send_callback("menu:main", step)
     print("MAIN AGAIN:", step.text[:80].replace("\n", " | "))
 
-    step = await send_text("/bus Минск")
+    step = await send_text("/transport_bus Минск")
     print("BUS PARTIAL:", step.text[:140].replace("\n", " | "))
     print("BUS PARTIAL CALLBACKS:", callbacks(step)[:6])
 
@@ -188,14 +188,17 @@ async def main() -> None:
     step = await send_callback("menu:hint", step)
     print("HINT:", step.text[:160].replace("\n", " | "))
 
-    step = await send_text("/train Минск Полоцк 2026-12-09")
+    step = await send_text("/stop")
+    print("OLD STOP:", step.text[:80].replace("\n", " | "))
+
+    step = await send_text("/transport_train Минск Полоцк 2026-12-09")
     print("TRAIN CMD:", step.text[:160].replace("\n", " | "))
     print("TRAIN CMD CALLBACKS:", callbacks(step)[:5])
 
-    step = await send_text("/bus Минск Полоцк 2026-12-09")
+    step = await send_text("/transport_bus Минск Полоцк 2026-12-09")
     print("BUS CMD:", step.text[:160].replace("\n", " | "))
 
-    step = await send_text("/search")
+    step = await send_text("/transport_search")
     if "search_new" in callbacks(step):
         step = await send_callback("search_new", step)
     print("FROM:", step.text[:80].replace("\n", " | "))

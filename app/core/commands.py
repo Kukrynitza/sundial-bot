@@ -20,7 +20,6 @@ class CommandInfo:
 CORE_COMMANDS: tuple[CommandInfo, ...] = (
     CommandInfo("start", "Запустить бота и открыть меню", order=0),
     CommandInfo("menu", "Главное меню", order=10),
-    CommandInfo("help", "Помощь по командам", order=999),
 )
 
 

@@ -46,8 +46,8 @@ def test_partial_city_detection() -> None:
 
 
 def test_usage_text_contains_format_and_input() -> None:
-    text = _usage_text("bus", "Минск")
-    assert "/bus Минск Гомель 20.12" in text
+    text = _usage_text("transport_bus", "Минск")
+    assert "/transport_bus Минск Гомель 20.12" in text
     assert "Минск" in text
     assert "Дата необязательна" in text
 

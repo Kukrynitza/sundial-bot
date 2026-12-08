@@ -128,12 +128,6 @@ def build_ui_router(modules: Sequence[Module]) -> Router:
             reply_markup=main_menu_inline(modules),
         )
 
-    @router.message(Command("help"))
-    async def cmd_help(message: Message) -> None:
-        if not await is_owner(message.from_user.id):
-            return
-        await message.answer(help_text, reply_markup=main_menu_reply_kb())
-
     @router.callback_query(F.data == "menu:main")
     async def cb_menu_main(callback: CallbackQuery) -> None:
         if not await is_owner(callback.from_user.id):

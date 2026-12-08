@@ -13,16 +13,18 @@ def test_collect_commands_has_core_and_transport() -> None:
     names = [command.command for command in commands]
 
     assert names[0] == "start"
-    assert names[-1] == "help"
+    assert names[-1] == "transport_stop"
     assert {
         "menu",
         "transport",
-        "search",
-        "bus",
-        "train",
-        "watches",
-        "stop",
+        "transport_search",
+        "transport_bus",
+        "transport_train",
+        "transport_watches",
+        "transport_stop",
     } <= set(names)
+    assert "help" not in names
+    assert "stop" not in names
     assert len(names) == len(set(names))
 
 

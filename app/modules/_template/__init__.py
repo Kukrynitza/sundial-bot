@@ -14,7 +14,7 @@ from app.core.ui import back_to_menu_kb, render
 router = Router(name="template")
 
 
-@router.message(Command("template"))
+@router.message(Command("template_demo"))
 async def cmd_template(message: Message) -> None:
     if not await is_owner(message.from_user.id):
         return
@@ -40,6 +40,6 @@ module = Module(
     name="template",
     router=router,
     menus=(MenuItem("🧩 Шаблон", "menu:template", row=2),),
-    commands=(CommandInfo("template", "Пример команды модуля", order=200),),
-    help_text="🧩 /template — пример модуля.",
+    commands=(CommandInfo("template_demo", "Пример команды модуля", order=200),),
+    help_text="🧩 /template_demo — пример модуля.",
 )

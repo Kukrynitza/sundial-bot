@@ -153,7 +153,7 @@ async def cmd_transport(message: Message, state: FSMContext) -> None:
     )
 
 
-@router.message(Command("bus"))
+@router.message(Command("transport_bus"))
 async def cmd_bus(message: Message, state: FSMContext) -> None:
     if not await is_owner(message.from_user.id):
         return
@@ -167,7 +167,7 @@ async def cmd_bus(message: Message, state: FSMContext) -> None:
                 )
                 return
             await message.answer(
-                _usage_text("bus", args),
+                _usage_text("transport_bus", args),
                 reply_markup=main_menu_reply_kb(),
             )
             return
@@ -176,7 +176,7 @@ async def cmd_bus(message: Message, state: FSMContext) -> None:
     await search_flow.start_search_flow(message, state, mode="bus")
 
 
-@router.message(Command("train"))
+@router.message(Command("transport_train"))
 async def cmd_train(message: Message, state: FSMContext) -> None:
     if not await is_owner(message.from_user.id):
         return
@@ -190,7 +190,7 @@ async def cmd_train(message: Message, state: FSMContext) -> None:
                 )
                 return
             await message.answer(
-                _usage_text("train", args),
+                _usage_text("transport_train", args),
                 reply_markup=main_menu_reply_kb(),
             )
             return
@@ -199,14 +199,14 @@ async def cmd_train(message: Message, state: FSMContext) -> None:
     await search_flow.start_search_flow(message, state, mode="train")
 
 
-@router.message(Command("watches"))
+@router.message(Command("transport_watches"))
 async def cmd_watches(message: Message) -> None:
     if not await is_owner(message.from_user.id):
         return
     await _show_watches(message, message.from_user.id)
 
 
-@router.message(Command("stop"))
+@router.message(Command("transport_stop"))
 async def cmd_stop(message: Message) -> None:
     if not await is_owner(message.from_user.id):
         return
@@ -297,7 +297,17 @@ async def cb_menu_watches(callback: CallbackQuery) -> None:
     await _show_watches(callback, callback.from_user.id)
 
 
-@router.message(F.text)
+@router.message(F.text.startswith("/"))
+async def unknown_command(message: Message) -> None:
+    if not await is_owner(message.from_user.id):
+        return
+    await message.answer(
+        "Неизвестная команда. Открой /menu.",
+        reply_markup=main_menu_reply_kb(),
+    )
+
+
+@router.message(F.text, ~F.text.startswith("/"))
 async def handle_text(message: Message) -> None:
     if not await is_owner(message.from_user.id):
         return
@@ -343,7 +353,7 @@ async def callback_watch(callback: CallbackQuery) -> None:
             f"✅ Слежу за <b>{trip.departure:%H:%M}</b> · "
             f"{trip.from_city} → {trip.to_city}\n"
             "Остановить можно этой кнопкой, через «🔔 Наблюдения» внизу "
-            "или командой /stop.",
+            "или командой /transport_stop.",
             reply_markup=InlineKeyboardMarkup(
                 inline_keyboard=[
                     [

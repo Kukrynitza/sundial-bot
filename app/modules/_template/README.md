@@ -3,13 +3,13 @@
 1. Скопируй папку `_template` в `app/modules/<имя>`.
 2. Переименуй `name` в `Module`.
 3. Поменяй `MenuItem(label, callback, row)`.
-4. Добавь команду в `commands`:
+4. Добавь команду в `commands` (с префиксом модуля, чтобы не пересекаться с другими ботами):
 
 ```python
 from app.core.commands import CommandInfo
 
 commands=(
-    CommandInfo("mycmd", "Что делает команда", order=100),
+    CommandInfo("mymodule_do", "Что делает команда", order=100),
 )
 ```
 

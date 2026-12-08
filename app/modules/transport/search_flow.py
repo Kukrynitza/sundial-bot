@@ -75,9 +75,9 @@ async def start_search_flow_from_city(
 
 def _mode_hint(mode: str | None) -> str:
     if mode == "bus":
-        return "💡 Можно сразу: <code>/bus Минск Гомель 20.12</code>"
+        return "💡 Можно сразу: <code>/transport_bus Минск Гомель 20.12</code>"
     if mode == "train":
-        return "💡 Можно сразу: <code>/train Минск Гомель 20.12</code>"
+        return "💡 Можно сразу: <code>/transport_train Минск Гомель 20.12</code>"
     if mode == "all":
         return "💡 Можно сразу: <code>/transport Минск Гомель 20.12</code>"
     return "💡 Можно сразу: <code>Минск Гомель 20.12</code>"
@@ -198,7 +198,7 @@ async def _show_transport(event: Message | CallbackQuery, state: FSMContext) -> 
     await _render(event, _transport_prompt(data), transport_kb())
 
 
-@router.message(Command("search"))
+@router.message(Command("transport_search"))
 async def cmd_search(message: Message, state: FSMContext) -> None:
     if not await _allowed(message):
         return
@@ -684,4 +684,4 @@ async def cb_flow_cancel(callback: CallbackQuery, state: FSMContext) -> None:
         return
     await state.clear()
     await callback.answer()
-    await _render(callback, "Отменено. /search — начать новый поиск.")
+    await _render(callback, "Отменено. /transport_search — начать новый поиск.")
