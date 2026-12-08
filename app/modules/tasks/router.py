@@ -17,7 +17,6 @@ from app.core.ui import main_menu_reply_kb, render
 
 from . import ai, google_tasks, service, storage
 from .formatting import (
-    format_day_title,
     format_draft,
     format_task_card,
     format_task_list,
@@ -40,6 +39,7 @@ from .models import KIND_EVENT, KIND_TASK, TaskDraft
 from .parsing import (
     normalize_category,
     parse_date_text,
+    parse_time_range,
     parse_time_text,
 )
 
@@ -192,7 +192,7 @@ def _view_title(view: str) -> tuple[str, str]:
         return "Выполненные", "Выполненных задач нет."
     if view == "past":
         return "Прошедшие мероприятия", "Прошедших мероприятий нет."
-    return format_day_title(clock.today()), "На сегодня задач нет."
+    return "Сегодня", "На сегодня задач нет."
 
 
 async def _show_view(event: Message | CallbackQuery, user_id: int, view: str) -> None:
@@ -495,6 +495,9 @@ async def cb_draft_field(callback: CallbackQuery, state: FSMContext) -> None:
         await callback.answer("Черновик потерялся", show_alert=True)
         return
     if field == "reminder":
+        if draft.due_time is None:
+            await callback.answer("Сначала задай время", show_alert=True)
+            return
         await callback.answer()
         await render(
             callback,
@@ -508,7 +511,7 @@ async def cb_draft_field(callback: CallbackQuery, state: FSMContext) -> None:
     prompt = (
         await _category_prompt(callback.from_user.id)
         if field == "category"
-        else _edit_prompt(field)
+        else _edit_prompt(field, draft.is_event)
     )
     await render(callback, prompt, None)
 
@@ -772,6 +775,9 @@ async def cb_task_field(callback: CallbackQuery, state: FSMContext) -> None:
         await render(callback, "Тип записи:", kind_kb(task_id, view, task.is_event))
         return
     if field == "reminder":
+        if task.due_time is None:
+            await callback.answer("Сначала задай время", show_alert=True)
+            return
         await callback.answer()
         await render(
             callback,
@@ -790,7 +796,7 @@ async def cb_task_field(callback: CallbackQuery, state: FSMContext) -> None:
     prompt = (
         await _category_prompt(callback.from_user.id)
         if field == "category"
-        else _edit_prompt(field)
+        else _edit_prompt(field, task.is_event)
     )
     await render(callback, prompt, None)
 
@@ -1034,21 +1040,47 @@ async def handle_edit_field(message: Message, state: FSMContext) -> None:
                     task.due_time,
                 )
         else:
-            if text.lower() in {"нет", "-", "без времени"}:
-                new_time = None
+            if task.is_event:
+                time_range = parse_time_range(text)
+                if time_range is not None:
+                    task = await service.edit_event_time(
+                        task_id,
+                        message.from_user.id,
+                        time_range[0],
+                        time_range[1],
+                    )
+                else:
+                    new_time = parse_time_text(text)
+                    if new_time is None:
+                        await message.answer(
+                            "Не понял время. Напиши 10:00–12:00, 10:00 или «без времени»."
+                        )
+                        return
+                    task = await service.edit_due(
+                        task_id,
+                        message.from_user.id,
+                        task.due_date,
+                        new_time,
+                    )
             else:
-                new_time = parse_time_text(text)
-                if new_time is None:
-                    await message.answer("Не понял время. Напиши 15:00 или «без времени».")
-                    return
-            task = await service.edit_due(
-                task_id,
-                message.from_user.id,
-                task.due_date,
-                new_time,
-            )
+                if text.lower() in {"нет", "-", "без времени"}:
+                    new_time = None
+                else:
+                    new_time = parse_time_text(text)
+                    if new_time is None:
+                        await message.answer("Не понял время. Напиши 15:00 или «без времени».")
+                        return
+                task = await service.edit_due(
+                    task_id,
+                    message.from_user.id,
+                    task.due_date,
+                    new_time,
+                )
+    except ValueError as exc:
+        await message.answer(_error(exc))
+        return
     except google_tasks.GoogleTasksError as exc:
-        await message.answer(f"Не смог обновить Google Tasks: {_error(exc)}")
+        await message.answer(f"Не смог обновить Google: {_error(exc)}")
         return
 
     await state.clear()
@@ -1112,13 +1144,35 @@ def _update_draft(draft: TaskDraft, field: str, text: str) -> TaskDraft | None:
                 draft.end_date = end.date()
                 draft.end_time = end.time()
     elif field == "time":
+        if draft.is_event:
+            time_range = parse_time_range(text)
+            if time_range is not None:
+                start_time, end_time = time_range
+                if end_time <= start_time:
+                    return None
+                draft.due_time = start_time
+                draft.end_time = end_time
+                draft.end_date = draft.due_date
+                return draft
         if text.lower() in {"нет", "-", "без времени"}:
+            if draft.is_event:
+                return None
             draft.due_time = None
         else:
             new_time = parse_time_text(text)
             if new_time is None:
                 return None
-            draft.due_time = new_time
+            if draft.is_event:
+                duration = _draft_duration(draft)
+                start = datetime.combine(
+                    draft.due_date or clock.today(), new_time
+                )
+                end = start + duration
+                draft.due_time = new_time
+                draft.end_date = end.date()
+                draft.end_time = end.time()
+            else:
+                draft.due_time = new_time
     elif field == "end":
         if not draft.is_event:
             return None
@@ -1129,9 +1183,29 @@ def _update_draft(draft: TaskDraft, field: str, text: str) -> TaskDraft | None:
             end_time = parse_time_text(text) or end_time
         if end_date is None:
             return None
-        draft.end_date = end_date
-        draft.end_time = end_time or time(9, 0)
+        start = datetime.combine(
+            draft.due_date or clock.today(),
+            draft.due_time or time(9, 0),
+        )
+        end = datetime.combine(end_date, end_time or time(9, 0))
+        if end <= start:
+            return None
+        draft.end_date = end.date()
+        draft.end_time = end.time()
     return draft
+
+
+def _draft_duration(draft: TaskDraft) -> timedelta:
+    if draft.due_date is None or draft.due_time is None:
+        return timedelta(hours=1)
+    start = datetime.combine(draft.due_date, draft.due_time)
+    end = datetime.combine(
+        draft.end_date or draft.due_date,
+        draft.end_time or draft.due_time,
+    )
+    if end <= start:
+        return timedelta(hours=1)
+    return end - start
 
 
 def _parse_date_input(value: str) -> tuple[bool, date | None]:
@@ -1142,7 +1216,7 @@ def _parse_date_input(value: str) -> tuple[bool, date | None]:
     return (parsed is not None), parsed
 
 
-def _edit_prompt(field: str) -> str:
+def _edit_prompt(field: str, is_event: bool = False) -> str:
     if field == "title":
         return "✏️ Введи новое название:"
     if field == "category":
@@ -1150,9 +1224,11 @@ def _edit_prompt(field: str) -> str:
     if field == "date":
         return "📅 Введи дату: сегодня, завтра, 20.12 или «без даты»"
     if field == "time":
+        if is_event:
+            return "🕒 Начало и конец: 10:00–12:00 или только начало — 10:00"
         return "🕒 Введи время: 15:00 или «без времени»"
     if field == "end":
-        return "🏁 Введи конец: 12.12 18:00 или 18:00"
+        return "🏁 Введи конец: 18:00 или 12.12 18:00"
     return "📝 Введи заметки: текст или «-», чтобы очистить"
 
 

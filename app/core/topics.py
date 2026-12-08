@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 
 from aiogram import Bot
+from aiogram.exceptions import TelegramBadRequest
 
 from app.core import db as core_db
 from app.core.config import settings
@@ -88,6 +89,13 @@ async def send(bot: Bot, kind: str, text: str, **kwargs) -> None:
                 **kwargs,
             )
             return
+        except TelegramBadRequest as exc:
+            if "thread" in str(exc).lower():
+                _threads.pop(kind, None)
+                await core_db.set_kv(f"topic:{kind}", "")
+                log.warning("Тема %s недоступна, вернусь в личку", kind)
+            else:
+                log.exception("Не удалось отправить сообщение в тему %s", kind)
         except Exception:
             log.exception("Не удалось отправить сообщение в тему %s", kind)
 

@@ -48,11 +48,15 @@ function doPost(e) {
     }
 
     const action = String(body.action || '');
-    const listId = getTaskListId();
 
     switch (action) {
       case 'ping': {
-        const list = Tasks.Tasklists.get(listId);
+        let listTitle = null;
+        try {
+          listTitle = Tasks.Tasklists.get(getTaskListId()).title;
+        } catch (err) {
+          listTitle = null;
+        }
         let calendar = null;
         try {
           calendar = getCalendar().getName();
@@ -62,7 +66,7 @@ function doPost(e) {
         return json({
           ok: true,
           pong: true,
-          list: list.title,
+          list: listTitle,
           calendar: calendar,
           version: VERSION,
           tasks_service: typeof Tasks !== 'undefined',
@@ -92,12 +96,14 @@ function doPost(e) {
       }
 
       case 'create': {
+        const listId = getTaskListId();
         const task = cleanTask(body.task);
         const created = Tasks.Tasks.insert(toRemote(task, false), listId);
         return json({ ok: true, task_id: created.id, status: created.status });
       }
 
       case 'update': {
+        const listId = getTaskListId();
         const task = cleanTask(body.task);
         const taskId = String(body.task_id || '');
         getTask(listId, taskId);
@@ -106,6 +112,7 @@ function doPost(e) {
       }
 
       case 'close': {
+        const listId = getTaskListId();
         const taskId = String(body.task_id || '');
         getTask(listId, taskId);
         const updated = Tasks.Tasks.patch(
@@ -117,6 +124,7 @@ function doPost(e) {
       }
 
       case 'reopen': {
+        const listId = getTaskListId();
         const taskId = String(body.task_id || '');
         getTask(listId, taskId);
         const updated = Tasks.Tasks.patch(
@@ -128,14 +136,17 @@ function doPost(e) {
       }
 
       case 'delete': {
+        const listId = getTaskListId();
         const taskId = String(body.task_id || '');
         getTask(listId, taskId);
         Tasks.Tasks.remove(listId, taskId);
         return json({ ok: true });
       }
 
-      case 'list':
+      case 'list': {
+        const listId = getTaskListId();
         return json({ ok: true, tasks: listTasks(listId) });
+      }
 
       case 'event_create': {
         const event = cleanEvent(body.event);

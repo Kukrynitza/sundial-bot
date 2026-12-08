@@ -143,14 +143,17 @@ def _when_label(task: Task, today: date) -> str:
     if task.is_event:
         end_date = task.end_date or task.due_date
         start = task.due_time.strftime("%H:%M") if task.due_time else ""
+        finish = task.end_time.strftime("%H:%M") if task.end_time else ""
         if end_date == task.due_date:
-            if not start:
-                return f"{task.due_date:%d.%m}"
-            finish = task.end_time.strftime("%H:%M") if task.end_time else ""
-            return f"{start}–{finish}" if finish and finish != start else start
+            times = start
+            if finish and finish != start:
+                times = f"{start}–{finish}"
+            if task.due_date == today:
+                return times or "—"
+            return f"{task.due_date:%d.%m} {times}".strip()
         return f"{task.due_date:%d.%m}–{end_date:%d.%m}"
     time_part = task.due_time.strftime("%H:%M") if task.due_time else ""
-    if task.due_date < today:
+    if task.due_date < today and not task.is_done:
         label = f"⚠️ {task.due_date:%d.%m}"
     elif task.due_date == today:
         return time_part or "—"

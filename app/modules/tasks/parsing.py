@@ -11,6 +11,13 @@ _DATE_NUM_RE = re.compile(r"\b(\d{1,2})[./](\d{1,2})(?:[./](\d{2,4}))?\b")
 _DATE_ISO_RE = re.compile(r"\b(\d{4})-(\d{1,2})-(\d{1,2})\b")
 _TIME_RE = re.compile(r"\b(\d{1,2})[:.](\d{2})\b")
 _TIME_HOUR_RE = re.compile(r"\b(?:в|к)\s+(\d{1,2})(?:\s*(?:час|часа|часов))?\b", re.I)
+_RANGE_DASH_RE = re.compile(
+    r"(\d{1,2})[:.](\d{2})\s*[-–—]\s*(\d{1,2})[:.](\d{2})"
+)
+_RANGE_WORDS_RE = re.compile(
+    r"\bс\s+(\d{1,2})(?:[:.](\d{2}))?\s+до\s+(\d{1,2})(?:[:.](\d{2}))?\b",
+    re.I,
+)
 
 _WEEKDAYS = {
     "понедельник": 0,
@@ -110,6 +117,30 @@ def parse_datetime_text(text: str, today: date | None = None) -> tuple[date | No
     return parse_date_text(text, today), parse_time_text(text)
 
 
+def parse_time_range(text: str) -> tuple[time, time] | None:
+    raw = " ".join(text.lower().split())
+
+    match = _RANGE_DASH_RE.search(raw)
+    if match:
+        start_h, start_m, end_h, end_m = (int(part) for part in match.groups())
+    else:
+        match = _RANGE_WORDS_RE.search(raw)
+        if not match:
+            return None
+        start_h, start_m, end_h, end_m = (
+            int(match.group(1)),
+            int(match.group(2) or 0),
+            int(match.group(3)),
+            int(match.group(4) or 0),
+        )
+
+    if not (0 <= start_h <= 23 and 0 <= end_h <= 23):
+        return None
+    if not (0 <= start_m <= 59 and 0 <= end_m <= 59):
+        return None
+    return time(start_h, start_m), time(end_h, end_m)
+
+
 def normalize_category(value: object) -> str:
     raw = " ".join(str(value or "").strip().lstrip("#").split())
     return raw.lower()[:32]
@@ -175,6 +206,7 @@ def draft_from_json(data: dict, fallback_title: str = "") -> TaskDraft:
         due_date=due_date,
         due_time=due_time,
         notes=notes,
+        remind_before=60 if kind == KIND_EVENT else 10,
         kind=kind,
         category=normalize_category(data.get("category")),
         end_date=end_date,

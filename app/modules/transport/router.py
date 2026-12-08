@@ -311,6 +311,8 @@ async def unknown_command(message: Message) -> None:
 async def handle_text(message: Message) -> None:
     if not await is_owner(message.from_user.id):
         return
+    if message.chat.type != "private":
+        return
 
     query = parse_query(message.text)
     if query is None:

@@ -86,6 +86,14 @@ def draft_span(draft: TaskDraft) -> tuple[datetime, datetime] | None:
     )
 
 
+def task_duration(task: Task) -> timedelta:
+    span = task_span(task)
+    if span is None:
+        return timedelta(hours=1)
+    duration = span[1] - span[0]
+    return duration if duration > timedelta(0) else timedelta(hours=1)
+
+
 def _split_remote_event(item: dict) -> tuple[str, str, datetime, datetime] | None:
     raw_start = item.get("start")
     raw_end = item.get("end")
@@ -239,7 +247,7 @@ async def _sync_tasks(user_id: int) -> None:
             await storage.delete_task(task.id, user_id)
 
     for task in local:
-        if task.remote_id or task.status != "open":
+        if task.remote_id or task.status != "open" or task.is_event:
             continue
         try:
             remote_id = await google_tasks.create_task(
@@ -321,7 +329,9 @@ async def _sync_events(user_id: int) -> None:
         if not task.remote_id or task.remote_id in seen:
             continue
         ends = task.end_date or task.due_date
-        if ends is not None and ends < window_start:
+        if ends is None:
+            continue
+        if ends < window_start or ends > window_end:
             continue
         await storage.delete_task(task.id, user_id)
 
@@ -542,7 +552,33 @@ async def edit_end(
     start_time = task.due_time or time(9, 0)
     if end_time is None:
         end_time = start_time
-    start, end = _span(task.due_date or clock.today(), start_time, end_date, end_time)
+    start = datetime.combine(task.due_date or clock.today(), start_time)
+    end = datetime.combine(end_date, end_time)
+    if end <= start:
+        raise ValueError("Конец должен быть позже начала")
+    await storage.set_end(task_id, user_id, end.date(), end.time())
+    updated = await storage.get_task(task_id, user_id)
+    if updated is not None:
+        await _push_event(updated, user_id)
+    return await storage.get_task(task_id, user_id)
+
+
+async def edit_event_time(
+    task_id: int,
+    user_id: int,
+    start_time: time,
+    end_time: time,
+) -> Task | None:
+    task = await storage.get_task(task_id, user_id)
+    if task is None or not task.is_event:
+        return task
+    due_date = task.due_date or clock.today()
+    end_date = task.end_date if task.end_date and task.end_date >= due_date else due_date
+    start = datetime.combine(due_date, start_time)
+    end = datetime.combine(end_date, end_time)
+    if end <= start:
+        raise ValueError("Конец должен быть позже начала")
+    await storage.set_due(task_id, user_id, due_date, start_time)
     await storage.set_end(task_id, user_id, end.date(), end.time())
     updated = await storage.get_task(task_id, user_id)
     if updated is not None:
@@ -565,12 +601,9 @@ async def edit_due(
     if task.is_event:
         if due_date is None:
             return task
-        old_date = task.due_date or due_date
-        delta = (due_date - old_date).days
-        end_date = (task.end_date or old_date) + timedelta(days=delta)
-        start_time = due_time or task.due_time or time(9, 0)
-        end_time = task.end_time or start_time
-        start, end = _span(due_date, start_time, end_date, end_time)
+        start_time = due_time if due_time is not None else (task.due_time or time(9, 0))
+        start = datetime.combine(due_date, start_time)
+        end = start + task_duration(task)
         await storage.set_due(task_id, user_id, start.date(), start.time())
         await storage.set_end(task_id, user_id, end.date(), end.time())
         updated = await storage.get_task(task_id, user_id)

@@ -211,6 +211,17 @@ async def main() -> None:
     print("RESCHED APPLIED:", step.text.replace("\n", " | ")[:160])
 
     step = await send_callback("task:card:2:today", step)
+    step = await send_callback("task:field:time:2:today", step)
+    print("TIME PROMPT:", step.text)
+    step = await send_text("14:00–16:00")
+    print("TIME RANGE:", step.text.replace("\n", " | ")[:160])
+
+    step = await send_callback("task:edit:2:today", step)
+    step = await send_callback("task:field:end:2:today", step)
+    step = await send_text("13:00")
+    print("BAD END:", step.text.replace("\n", " | ")[:160])
+
+    step = await send_callback("task:card:2:today", step)
     step = await send_callback("task:field:kind:2:today", step)
     print("KIND MENU:", step.text.replace("\n", " | ")[:120])
     step = await send_callback("task:setkind:task:2:today", step)

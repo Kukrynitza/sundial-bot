@@ -109,7 +109,7 @@ def parse_event_description(value: str) -> tuple[str, str]:
     if not text:
         return "", ""
     first, _, rest = text.partition("\n")
-    if first.startswith("#") and " " not in first and len(first) > 1:
+    if first.startswith("#") and len(first) > 1:
         return rest.strip(), first[1:].strip().lower()
     return text, ""
 

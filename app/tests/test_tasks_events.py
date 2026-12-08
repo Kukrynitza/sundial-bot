@@ -14,7 +14,10 @@ from app.modules.tasks.keyboards import (
     task_list_kb,
 )
 from app.modules.tasks.models import KIND_EVENT, REMOTE_CALENDAR, TaskDraft
-from app.modules.tasks.parsing import draft_from_json
+from app.modules.tasks.parsing import (
+    draft_from_json,
+    parse_time_range,
+)
 
 
 def _callbacks(keyboard) -> set[str]:
@@ -116,9 +119,26 @@ def test_draft_event_without_end_gets_one_hour() -> None:
     assert draft.is_event
     assert draft.end_date == date(2026, 12, 10)
     assert draft.end_time == time(19, 30)
+    assert draft.remind_before == 60
 
     no_date = draft_from_json({"kind": "event", "title": "Без даты"})
     assert not no_date.is_event
+
+
+def test_parse_time_range_variants() -> None:
+    assert parse_time_range("10:00–12:00") == (time(10, 0), time(12, 0))
+    assert parse_time_range("с 10 до 12") == (time(10, 0), time(12, 0))
+    assert parse_time_range("10 до 12") is None
+    assert parse_time_range("15:30") is None
+    assert parse_time_range("25:00–26:00") is None
+
+
+def test_event_category_with_space_round_trip() -> None:
+    notes, category = google_tasks.parse_event_description(
+        "#работа дом\nвзять резюме"
+    )
+    assert notes == "взять резюме"
+    assert category == "работа дом"
 
 
 @pytest.mark.asyncio
@@ -320,6 +340,97 @@ async def test_zero_reminder_is_preserved(tmp_path, monkeypatch) -> None:
     await storage.set_remind_before(task.id, 1, 0)
     again = await storage.get_task(task.id, 1)
     assert again is not None and again.remind_before == 0
+
+
+@pytest.mark.asyncio
+async def test_event_time_edit_keeps_duration(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "bot.db")
+    await db.init_core()
+    await storage.init_db()
+
+    async def update_event(*args, **kwargs):
+        return None
+
+    monkeypatch.setattr(google_tasks, "update_event", update_event)
+    created = await storage.create_task(
+        1,
+        "e1",
+        "Встреча",
+        "",
+        date(2026, 12, 10),
+        time(10, 0),
+        60,
+        kind=KIND_EVENT,
+        end_date=date(2026, 12, 10),
+        end_time=time(12, 0),
+        remote_kind=REMOTE_CALENDAR,
+    )
+    moved = await service.edit_due(created.id, 1, date(2026, 12, 10), time(14, 0))
+    assert moved is not None
+    assert moved.due_time == time(14, 0)
+    assert moved.end_time == time(16, 0)
+
+    ranged = await service.edit_event_time(created.id, 1, time(9, 0), time(11, 30))
+    assert ranged is not None
+    assert ranged.due_time == time(9, 0)
+    assert ranged.end_time == time(11, 30)
+
+
+@pytest.mark.asyncio
+async def test_event_end_before_start_is_rejected(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "bot.db")
+    await db.init_core()
+    await storage.init_db()
+
+    created = await storage.create_task(
+        1,
+        "e1",
+        "Встреча",
+        "",
+        date(2026, 12, 10),
+        time(10, 0),
+        60,
+        kind=KIND_EVENT,
+        end_date=date(2026, 12, 10),
+        end_time=time(12, 0),
+        remote_kind=REMOTE_CALENDAR,
+    )
+    with pytest.raises(ValueError):
+        await service.edit_end(created.id, 1, date(2026, 12, 10), time(9, 0))
+
+
+@pytest.mark.asyncio
+async def test_far_future_event_survives_sync(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "bot.db")
+    await db.init_core()
+    await storage.init_db()
+
+    far = clock.today() + timedelta(days=200)
+    created = await storage.create_task(
+        1,
+        "e1",
+        "Далёкое событие",
+        "",
+        far,
+        time(10, 0),
+        60,
+        kind=KIND_EVENT,
+        end_date=far,
+        end_time=time(12, 0),
+        remote_kind=REMOTE_CALENDAR,
+    )
+
+    async def list_tasks():
+        return []
+
+    async def list_events(start, end):
+        return []
+
+    monkeypatch.setattr(google_tasks, "list_tasks", list_tasks)
+    monkeypatch.setattr(google_tasks, "list_events", list_events)
+
+    await service.sync(1)
+    assert await storage.get_task(created.id, 1) is not None
 
 
 def test_event_card_and_list_formatting() -> None:

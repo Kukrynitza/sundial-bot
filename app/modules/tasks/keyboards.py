@@ -8,7 +8,7 @@ from .formatting import task_button_label
 from .models import KIND_EVENT, Task
 
 TASK_REMINDERS = (5, 10, 30, 60, 180, 1440, 0)
-EVENT_REMINDERS = (60, 180, 720, 1440, 2880, 0)
+EVENT_REMINDERS = (10, 30, 60, 180, 720, 1440, 2880, 0)
 
 
 def _reminder_label(minutes: int) -> str:
@@ -206,7 +206,7 @@ def edit_kb(task_id: int, view: str, is_event: bool = False) -> InlineKeyboardMa
 
     rows = [
         [button("Название", "title"), button("Категория", "category")],
-        [button("Дата", "date"), button("Время", "time")],
+        [button("Дата", "date"), button("Начало" if is_event else "Время", "time")],
     ]
     if is_event:
         rows.append([button("Конец", "end")])
@@ -274,7 +274,10 @@ def draft_edit_kb(is_event: bool = False) -> InlineKeyboardMarkup:
         ],
         [
             InlineKeyboardButton(text="Дата", callback_data="draft:field:date"),
-            InlineKeyboardButton(text="Время", callback_data="draft:field:time"),
+            InlineKeyboardButton(
+                text="Начало" if is_event else "Время",
+                callback_data="draft:field:time",
+            ),
         ],
     ]
     if is_event:
