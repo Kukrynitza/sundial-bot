@@ -72,7 +72,11 @@ async def run_reminders(bot: Bot) -> None:
                     InlineKeyboardButton(
                         text="Открыть задачу",
                         callback_data=f"task:card:{task.id}:today",
-                    )
+                    ),
+                    InlineKeyboardButton(
+                        text="📋 Задачи",
+                        callback_data="tasks:main",
+                    ),
                 ],
             ]
         )

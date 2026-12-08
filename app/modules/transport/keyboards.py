@@ -11,7 +11,7 @@ from aiogram.types import (
 )
 
 from app.core import clock
-from app.core.ui import main_menu_reply_kb
+from app.core.ui import main_menu_reply_kb, nav_rows
 
 from .models import Trip
 
@@ -60,9 +60,7 @@ def watches_kb(watches: list[dict[str, Any]]) -> InlineKeyboardMarkup:
                 )
             ]
         )
-    rows.append(
-        [InlineKeyboardButton(text="🏠 Меню", callback_data="menu:main")]
-    )
+    rows.extend(nav_rows())
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -97,7 +95,7 @@ def transport_menu_kb() -> InlineKeyboardMarkup:
                     callback_data="menu:hint",
                 )
             ],
-            [InlineKeyboardButton(text="🏠 Меню", callback_data="menu:main")],
+            *nav_rows(),
         ]
     )
 
@@ -123,13 +121,15 @@ def watch_keyboard(trips: list[Trip], token: str) -> InlineKeyboardMarkup | None
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def _footer(back_callback: str | None = "flow_back") -> list[InlineKeyboardButton]:
-    row: list[InlineKeyboardButton] = []
-    if back_callback:
-        row.append(InlineKeyboardButton(text="🔙 Назад", callback_data=back_callback))
-    row.append(InlineKeyboardButton(text="🏠 Меню", callback_data="menu:main"))
-    row.append(InlineKeyboardButton(text="❌ Отмена", callback_data="flow_cancel"))
-    return row
+def _footer(
+    back_callback: str | None = "flow_back",
+    cancel_label: str = "❌ Отмена",
+) -> list[list[InlineKeyboardButton]]:
+    return nav_rows(
+        back=back_callback,
+        cancel="flow_cancel",
+        cancel_label=cancel_label,
+    )
 
 
 def cities_kb(direction: str, *, back: bool = True) -> InlineKeyboardMarkup:
@@ -156,7 +156,7 @@ def cities_kb(direction: str, *, back: bool = True) -> InlineKeyboardMarkup:
             )
         ]
     )
-    rows.append(_footer("flow_back" if back else None))
+    rows.extend(_footer("flow_back" if back else None))
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -238,7 +238,7 @@ def calendar_kb(
             )
         )
     rows.append(quick_row)
-    rows.append(_footer(back_callback))
+    rows.extend(_footer(back_callback))
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -255,7 +255,7 @@ def transport_kb() -> InlineKeyboardMarkup:
                     callback_data="transport:all",
                 )
             ],
-            _footer("flow_back"),
+            *_footer("flow_back"),
         ]
     )
 
@@ -318,12 +318,9 @@ def results_kb(
         rows.append(links)
 
     rows.append(
-        [
-            InlineKeyboardButton(text="🔁 Другая дата", callback_data="flow_date"),
-            InlineKeyboardButton(text="🏠 Меню", callback_data="menu:main"),
-            InlineKeyboardButton(text="❌ Закрыть", callback_data="flow_cancel"),
-        ]
+        [InlineKeyboardButton(text="🔁 Другая дата", callback_data="flow_date")]
     )
+    rows.extend(nav_rows(cancel="flow_cancel", cancel_label="❌ Закрыть"))
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -336,7 +333,8 @@ def transfer_confirm_kb(token: str) -> InlineKeyboardMarkup:
                     callback_data=f"transfer_go:{token}",
                 ),
                 InlineKeyboardButton(text="❌ Отмена", callback_data="flow_cancel"),
-            ]
+            ],
+            *nav_rows(),
         ]
     )
 
@@ -378,15 +376,10 @@ def transfer_results_kb(
                 text="🔁 Обновить",
                 callback_data=f"transfer_go:{origin_token}",
             ),
-            InlineKeyboardButton(text="🗓 Другая дата", callback_data="flow_date"),
+            InlineKeyboardButton(text="🗓️ Другая дата", callback_data="flow_date"),
         ]
     )
-    rows.append(
-        [
-            InlineKeyboardButton(text="🏠 Меню", callback_data="menu:main"),
-            InlineKeyboardButton(text="❌ Закрыть", callback_data="flow_cancel"),
-        ]
-    )
+    rows.extend(nav_rows(cancel="flow_cancel", cancel_label="❌ Закрыть"))
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -402,10 +395,7 @@ def recent_kb(routes: list[dict[str, Any]]) -> InlineKeyboardMarkup:
             ]
         )
     rows.append(
-        [
-            InlineKeyboardButton(text="🔎 Новый поиск", callback_data="search_new"),
-            InlineKeyboardButton(text="🏠 Меню", callback_data="menu:main"),
-            InlineKeyboardButton(text="❌ Закрыть", callback_data="flow_cancel"),
-        ]
+        [InlineKeyboardButton(text="🔎 Новый поиск", callback_data="search_new")]
     )
+    rows.extend(nav_rows(cancel="flow_cancel", cancel_label="❌ Закрыть"))
     return InlineKeyboardMarkup(inline_keyboard=rows)

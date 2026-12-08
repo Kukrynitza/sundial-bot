@@ -41,7 +41,7 @@ from .parsing import parse_date_text, parse_time_text
 log = logging.getLogger(__name__)
 router = Router(name="tasks")
 
-MENU_TEXT = "✅ Задачи"
+MENU_TEXTS = {"📋 Задачи", "✅ Задачи"}
 VIEWS = {"inbox", "today", "week", "done"}
 
 
@@ -110,7 +110,7 @@ def _error(exc: Exception) -> str:
 async def _show_menu(event: Message | CallbackQuery) -> None:
     await render(
         event,
-        "✅ <b>Задачи</b>\n\n"
+        "📋 <b>Задачи</b>\n\n"
         "Голосом или текстом добавь задачу. "
         "Без даты она попадёт во «Входящие».",
         tasks_menu_kb(),
@@ -221,7 +221,7 @@ async def cmd_tasks_inbox(message: Message, state: FSMContext) -> None:
     await _show_view(message, message.from_user.id, "inbox")
 
 
-@router.message(F.text == MENU_TEXT)
+@router.message(F.text.in_(MENU_TEXTS))
 async def reply_tasks(message: Message, state: FSMContext) -> None:
     if not await _allowed(message):
         return

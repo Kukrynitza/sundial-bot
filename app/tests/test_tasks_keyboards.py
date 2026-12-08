@@ -71,6 +71,19 @@ def test_card_reschedule_edit_reminder_callbacks() -> None:
     assert "tasks:close_all:today" in _callbacks(batch_kb("today"))
 
 
+def test_task_screens_have_tasks_shortcut() -> None:
+    keyboards = [
+        task_list_kb([_task()], "today"),
+        task_card_kb(123, "today", False),
+        reschedule_kb(123, "today"),
+        edit_kb(123, "today"),
+        reminder_kb(123, "today"),
+        batch_kb("today"),
+    ]
+    for keyboard in keyboards:
+        assert "tasks:main" in _callbacks(keyboard)
+
+
 def test_draft_callbacks() -> None:
     assert {"draft:save", "draft:edit", "draft:cancel"} <= _callbacks(draft_kb())
 

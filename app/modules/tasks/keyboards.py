@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
+from app.core.ui import nav_rows
+
 from .formatting import task_button_label
 from .models import Task
 
@@ -14,11 +16,11 @@ def tasks_menu_kb() -> InlineKeyboardMarkup:
                 InlineKeyboardButton(text="📥 Входящие", callback_data="tasks:inbox"),
             ],
             [
-                InlineKeyboardButton(text="📅 Сегодня", callback_data="tasks:today"),
-                InlineKeyboardButton(text="🗓 Ближайшие", callback_data="tasks:week"),
+                InlineKeyboardButton(text="☀️ Сегодня", callback_data="tasks:today"),
+                InlineKeyboardButton(text="📆 Ближайшие", callback_data="tasks:week"),
             ],
             [
-                InlineKeyboardButton(text="✅ Выполненные", callback_data="tasks:done"),
+                InlineKeyboardButton(text="🗂️ Выполненные", callback_data="tasks:done"),
                 InlineKeyboardButton(text="🏠 Меню", callback_data="menu:main"),
             ],
         ]
@@ -70,11 +72,9 @@ def task_list_kb(
             ]
         )
     rows.append(
-        [
-            InlineKeyboardButton(text="➕ Добавить", callback_data="tasks:add"),
-            InlineKeyboardButton(text="🏠 Меню", callback_data="menu:main"),
-        ]
+        [InlineKeyboardButton(text="➕ Добавить", callback_data="tasks:add")]
     )
+    rows.extend(nav_rows())
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -88,7 +88,7 @@ def task_card_kb(task_id: int, view: str, is_done: bool) -> InlineKeyboardMarkup
                     callback_data=f"task:reopen:{task_id}:{view}",
                 ),
                 InlineKeyboardButton(
-                    text="🗑 Удалить",
+                    text="🗑️ Удалить",
                     callback_data=f"task:del:{task_id}:{view}",
                 ),
             ]
@@ -113,14 +113,12 @@ def task_card_kb(task_id: int, view: str, is_done: bool) -> InlineKeyboardMarkup
                     callback_data=f"task:edit:{task_id}:{view}",
                 ),
                 InlineKeyboardButton(
-                    text="🗑 Удалить",
+                    text="🗑️ Удалить",
                     callback_data=f"task:del:{task_id}:{view}",
                 ),
             ]
         )
-    rows.append(
-        [InlineKeyboardButton(text="⬅️ Назад", callback_data=f"tasks:{view}")]
-    )
+    rows.extend(nav_rows(back=f"tasks:{view}"))
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -137,12 +135,7 @@ def reschedule_kb(task_id: int, view: str) -> InlineKeyboardMarkup:
             [button("Выходные", "weekend"), button("Через неделю", "week")],
             [button("+1 день", "plus1"), button("+1 неделя", "plus7")],
             [button("📅 Выбрать дату", "pick"), button("Убрать дату", "clear")],
-            [
-                InlineKeyboardButton(
-                    text="⬅️ Назад",
-                    callback_data=f"task:card:{task_id}:{view}",
-                )
-            ],
+            *nav_rows(back=f"task:card:{task_id}:{view}"),
         ]
     )
 
@@ -159,12 +152,7 @@ def edit_kb(task_id: int, view: str) -> InlineKeyboardMarkup:
             [button("Название", "title"), button("Дата", "date")],
             [button("Время", "time"), button("Заметки", "notes")],
             [button("Напоминание", "reminder")],
-            [
-                InlineKeyboardButton(
-                    text="⬅️ Назад",
-                    callback_data=f"task:card:{task_id}:{view}",
-                )
-            ],
+            *nav_rows(back=f"task:card:{task_id}:{view}"),
         ]
     )
 
@@ -180,12 +168,7 @@ def reminder_kb(task_id: int, view: str) -> InlineKeyboardMarkup:
         inline_keyboard=[
             [button("5 мин", 5), button("10 мин", 10), button("30 мин", 30)],
             [button("60 мин", 60), button("Без напоминания", 0)],
-            [
-                InlineKeyboardButton(
-                    text="⬅️ Назад",
-                    callback_data=f"task:edit:{task_id}:{view}",
-                )
-            ],
+            *nav_rows(back=f"task:edit:{task_id}:{view}"),
         ]
     )
 
@@ -267,8 +250,8 @@ def batch_kb(view: str) -> InlineKeyboardMarkup:
         ],
         [
             InlineKeyboardButton(text="➕ Добавить", callback_data="tasks:add"),
-            InlineKeyboardButton(text="🏠 Меню", callback_data="menu:main"),
         ],
+        *nav_rows(),
     ]
     return InlineKeyboardMarkup(inline_keyboard=rows)
 

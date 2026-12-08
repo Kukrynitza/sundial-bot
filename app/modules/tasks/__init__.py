@@ -1,4 +1,4 @@
-"""Модуль задач с Google Calendar и голосовым вводом."""
+"""Модуль задач с Google Tasks и голосовым вводом."""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ async def setup(bot: Bot, scheduler: Scheduler) -> None:
 module = Module(
     name="tasks",
     router=router,
-    menus=(MenuItem("✅ Задачи", "menu:tasks", row=2),),
+    menus=(MenuItem("📋 Задачи", "menu:tasks", row=2),),
     commands=(
         CommandInfo("tasks", "Задачи: меню", order=80),
         CommandInfo("tasks_add", "Добавить задачу голосом или текстом", order=81),
@@ -34,7 +34,7 @@ module = Module(
         CommandInfo("tasks_inbox", "Задачи без даты", order=84),
     ),
     help_text=(
-        "✅ <b>Задачи</b>\n"
+        "📋 <b>Задачи</b>\n"
         "• /tasks — меню задач\n"
         "• /tasks_add — добавить голосом или текстом\n"
         "• /tasks_today — на сегодня\n"

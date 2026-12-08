@@ -11,6 +11,7 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from app.core.config import settings
 from app.core.owner import get_owner_id
+from app.core.ui import nav_rows
 
 from . import storage
 from .formatting import format_trip_notification
@@ -146,6 +147,7 @@ async def _notify(bot: Bot, watch: dict[str, Any], trip: Trip) -> None:
                     callback_data=f"stop:{watch['id']}",
                 ),
             ],
+            *nav_rows(),
         ]
     )
 

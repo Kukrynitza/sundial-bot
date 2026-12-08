@@ -58,4 +58,16 @@ def test_reply_menu_has_home_and_sections() -> None:
         for row in main_menu_reply_kb().keyboard
         for button in row
     }
-    assert {"🏠 Меню", "🔎 Поиск", "🔔 Наблюдения", "❓ Помощь"} <= texts
+    assert {"🏠 Меню", "🔎 Поиск", "📋 Задачи", "🔔 Наблюдения", "❓ Помощь"} <= texts
+
+
+def test_transport_screens_have_tasks_shortcut() -> None:
+    from app.modules.transport.keyboards import (
+        transfer_confirm_kb,
+        transport_kb,
+        watches_kb,
+    )
+
+    for keyboard in (transport_menu_kb(), transport_kb(), watches_kb([])):
+        assert "tasks:main" in _callbacks(keyboard)
+    assert "tasks:main" in _callbacks(transfer_confirm_kb("token"))

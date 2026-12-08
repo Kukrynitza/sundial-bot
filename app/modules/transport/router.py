@@ -16,7 +16,7 @@ from aiogram.types import (
 )
 
 from app.core.owner import is_owner
-from app.core.ui import back_to_menu_kb, main_menu_reply_kb, render
+from app.core.ui import back_to_menu_kb, main_menu_reply_kb, nav_rows, render
 
 from . import search_flow, storage
 from .formatting import format_result_html, format_watch_line, split_for_telegram
@@ -361,7 +361,8 @@ async def callback_watch(callback: CallbackQuery) -> None:
                             text="❌ Остановить",
                             callback_data=f"stop_watch:{watch_id}",
                         )
-                    ]
+                    ],
+                    *nav_rows(),
                 ]
             ),
         )

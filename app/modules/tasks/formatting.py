@@ -108,7 +108,7 @@ def format_reminder(task: Task) -> str:
 
 def task_button_label(task: Task, limit: int = 36) -> str:
     if task.due_date is None:
-        label = f"📥 {task.title}"
+        label = task.title
     else:
         time_part = task.due_time.strftime("%H:%M") if task.due_time else ""
         label = f"{time_part} {task.title}".strip()

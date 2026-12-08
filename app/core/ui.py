@@ -22,7 +22,7 @@ from app.core.owner import claim_owner, is_owner
 log = logging.getLogger(__name__)
 
 REPLY_MENU_TEXTS = frozenset(
-    {"🏠 Меню", "🔎 Поиск", "✅ Задачи", "🔔 Наблюдения", "❓ Помощь"}
+    {"🏠 Меню", "🔎 Поиск", "📋 Задачи", "✅ Задачи", "🔔 Наблюдения", "❓ Помощь"}
 )
 
 
@@ -30,12 +30,39 @@ def main_menu_reply_kb() -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
         keyboard=[
             [KeyboardButton(text="🏠 Меню"), KeyboardButton(text="🔎 Поиск")],
-            [KeyboardButton(text="✅ Задачи"), KeyboardButton(text="🔔 Наблюдения")],
+            [KeyboardButton(text="📋 Задачи"), KeyboardButton(text="🔔 Наблюдения")],
             [KeyboardButton(text="❓ Помощь")],
         ],
         resize_keyboard=True,
         input_field_placeholder="Минск → Витебск 20.12",
     )
+
+
+def nav_rows(
+    *,
+    back: str | None = None,
+    cancel: str | None = None,
+    cancel_label: str = "❌ Отмена",
+) -> list[list[InlineKeyboardButton]]:
+    """Нижние ряды всех экранов: действие, «Задачи», «Меню».
+
+    «Задачи» всегда в один тап, чтобы не возвращаться через главное меню.
+    """
+    rows: list[list[InlineKeyboardButton]] = []
+    actions: list[InlineKeyboardButton] = []
+    if back:
+        actions.append(InlineKeyboardButton(text="⬅️ Назад", callback_data=back))
+    if cancel:
+        actions.append(InlineKeyboardButton(text=cancel_label, callback_data=cancel))
+    if actions:
+        rows.append(actions)
+    rows.append(
+        [
+            InlineKeyboardButton(text="📋 Задачи", callback_data="tasks:main"),
+            InlineKeyboardButton(text="🏠 Меню", callback_data="menu:main"),
+        ]
+    )
+    return rows
 
 
 def _menu_rows(modules: Sequence[Module]) -> list[list[InlineKeyboardButton]]:
@@ -58,7 +85,10 @@ def main_menu_inline(modules: Sequence[Module]) -> InlineKeyboardMarkup:
 def back_to_menu_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
-            [InlineKeyboardButton(text="🏠 Меню", callback_data="menu:main")]
+            [
+                InlineKeyboardButton(text="📋 Задачи", callback_data="tasks:main"),
+                InlineKeyboardButton(text="🏠 Меню", callback_data="menu:main"),
+            ]
         ]
     )
 
