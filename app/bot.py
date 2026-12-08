@@ -7,6 +7,7 @@ from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 
+from app.core.commands import collect_commands
 from app.core.config import settings
 from app.core.db import init_core
 from app.core.scheduler import Scheduler
@@ -42,6 +43,13 @@ async def main() -> None:
     for module in MODULES:
         if module.setup is not None:
             await module.setup(bot, scheduler)
+
+    try:
+        commands = collect_commands(MODULES)
+        await bot.set_my_commands(commands)
+        log.info("Подсказки команд установлены: %s", ", ".join(c.command for c in commands))
+    except Exception:
+        log.exception("Не удалось установить подсказки команд")
 
     scheduler_task = asyncio.create_task(scheduler.run())
 

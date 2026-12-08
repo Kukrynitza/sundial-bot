@@ -6,6 +6,7 @@ from aiogram import F, Router
 from aiogram.filters import Command
 from aiogram.types import CallbackQuery, Message
 
+from app.core.commands import CommandInfo
 from app.core.module import MenuItem, Module
 from app.core.owner import is_owner
 from app.core.ui import back_to_menu_kb, render
@@ -39,5 +40,6 @@ module = Module(
     name="template",
     router=router,
     menus=(MenuItem("🧩 Шаблон", "menu:template", row=2),),
+    commands=(CommandInfo("template", "Пример команды модуля", order=200),),
     help_text="🧩 /template — пример модуля.",
 )

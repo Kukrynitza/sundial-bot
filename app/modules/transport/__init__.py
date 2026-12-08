@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from aiogram import Bot, Router
 
+from app.core.commands import CommandInfo
 from app.core.module import MenuItem, Module
 from app.core.scheduler import Scheduler
 
@@ -29,6 +30,14 @@ module = Module(
         MenuItem("🚆 Транспорт", "menu:transport", row=0),
         MenuItem("🔎 Поиск", "menu:search", row=0),
         MenuItem("🔔 Наблюдения", "menu:watches", row=1),
+    ),
+    commands=(
+        CommandInfo("transport", "Меню транспорта", order=20),
+        CommandInfo("search", "Поиск билетов по кнопкам", order=30),
+        CommandInfo("bus", "Только автобусы: /bus Минск Гомель 20.12", order=40),
+        CommandInfo("train", "Только поезда: /train Минск Гомель 20.12", order=50),
+        CommandInfo("watches", "Мои наблюдения", order=60),
+        CommandInfo("stop", "Остановить все наблюдения", order=70),
     ),
     help_text=query_help(),
     setup=setup,
