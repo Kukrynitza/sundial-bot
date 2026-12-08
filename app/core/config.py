@@ -17,6 +17,11 @@ class Settings(BaseSettings):
     pass_rw_proxy: str = ""
     pass_rw_use_google_proxy: bool = True
 
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.5-flash"
+    tasks_webapp_url: str = ""
+    tasks_webapp_secret: str = ""
+
     @property
     def allowed_ids(self) -> set[int]:
         raw = self.allowed_user_ids.strip()

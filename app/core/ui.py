@@ -22,7 +22,7 @@ from app.core.owner import claim_owner, is_owner
 log = logging.getLogger(__name__)
 
 REPLY_MENU_TEXTS = frozenset(
-    {"🏠 Меню", "🔎 Поиск", "🔔 Наблюдения", "❓ Помощь"}
+    {"🏠 Меню", "🔎 Поиск", "✅ Задачи", "🔔 Наблюдения", "❓ Помощь"}
 )
 
 
@@ -30,7 +30,8 @@ def main_menu_reply_kb() -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
         keyboard=[
             [KeyboardButton(text="🏠 Меню"), KeyboardButton(text="🔎 Поиск")],
-            [KeyboardButton(text="🔔 Наблюдения"), KeyboardButton(text="❓ Помощь")],
+            [KeyboardButton(text="✅ Задачи"), KeyboardButton(text="🔔 Наблюдения")],
+            [KeyboardButton(text="❓ Помощь")],
         ],
         resize_keyboard=True,
         input_field_placeholder="Минск → Витебск 20.12",

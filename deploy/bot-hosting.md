@@ -35,9 +35,15 @@ OWNER_ID=1837897327
 PASS_RW_USE_GOOGLE_PROXY=1
 TZ=Europe/Minsk
 DATA_DIR=/home/container/data
+
+GEMINI_API_KEY=...
+GEMINI_MODEL=gemini-2.5-flash
+TASKS_WEBAPP_URL=https://script.google.com/macros/s/.../exec
+TASKS_WEBAPP_SECRET=...
 ```
 
-`BOT_TOKEN` отметь как **Secret**. Остальные можно оставить обычными.
+`BOT_TOKEN`, `GEMINI_API_KEY` и `TASKS_WEBAPP_SECRET` отметь как **Secret**.
+Для задач сначала настрой Apps Script: `app/modules/tasks/README.md`.
 
 ## 4. Запуск
 
@@ -46,8 +52,8 @@ DATA_DIR=/home/container/data
 3. Должно появиться:
 
 ```text
-Подсказки команд установлены: start, menu, transport, ...
-Планировщик запущен: 1 задач
+Подсказки команд установлены: start, menu, transport, ..., tasks
+Планировщик запущен: 2 задач
 Start polling
 Run polling for bot @Bel3Trans3Bot
 ```

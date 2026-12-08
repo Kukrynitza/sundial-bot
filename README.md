@@ -72,6 +72,10 @@ python -m app.bot
 /transport_train Минск Гомель 20.12
 /transport_watches
 /transport_stop
+/tasks
+/tasks_add
+/tasks_today
+/tasks_week
 ```
 
 `/menu` — главное меню, из него можно перейти в любой раздел.
@@ -80,6 +84,11 @@ python -m app.bot
 `/transport_search` открывает сценарий с кнопками: город → город → календарь → транспорт → результаты.
 `/transport_watches` — наблюдения, `/transport_stop` — остановить все.
 Свободный текст тоже работает: `Минск → Гомель 20.12`.
+
+`/tasks` — меню задач. `/tasks_add` — добавить задачу голосом или текстом.
+`/tasks_today` и `/tasks_week` — списки задач. Голосовое сообщение тоже создаёт задачу.
+Задачи уходят в основной Google Calendar через Apps Script, а распознаёт их Gemini.
+Подробно: `app/modules/tasks/README.md`.
 
 При вводе `/` Telegram показывает подсказки с описаниями — бот устанавливает их
 автоматически при запуске. Команды модулей добавляются в `Module.commands`.
@@ -142,6 +151,13 @@ app/
 │  │  ├─ formatting.py   # сообщения для Telegram и CLI
 │  │  ├─ parser.py       # «Минск → Гомель 20.12»
 │  │  └─ models.py       # Trip, SeatOption
+│  ├─ tasks/             # задачи + Google Calendar
+│  │  ├─ ai.py           # Gemini: голос/текст → JSON
+│  │  ├─ calendar.py     # Apps Script Web App
+│  │  ├─ router.py       # /tasks, голос, карточки
+│  │  ├─ service.py      # создание/закрытие/перенос
+│  │  ├─ storage.py      # SQLite: задачи
+│  │  └─ apps_script.js  # код для Google Apps Script
 │  └─ _template/         # шаблон для нового модуля
 ├─ bot.py                # сборка модулей и запуск
 └─ cli.py                # запуск поиска без Telegram

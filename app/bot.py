@@ -12,11 +12,11 @@ from app.core.config import settings
 from app.core.db import init_core
 from app.core.scheduler import Scheduler
 from app.core.ui import build_ui_router
-from app.modules import transport
+from app.modules import tasks, transport
 
 log = logging.getLogger(__name__)
 
-MODULES = (transport.module,)
+MODULES = (tasks.module, transport.module)
 
 
 async def main() -> None:
