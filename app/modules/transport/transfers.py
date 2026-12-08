@@ -9,8 +9,6 @@ from decimal import Decimal
 
 from app.core.config import settings
 
-from .adapters.atlasbus import AtlasBusAdapter
-from .adapters.pass_rw import PassRwAdapter
 from .models import Journey, Trip
 
 log = logging.getLogger(__name__)
@@ -120,6 +118,9 @@ class SearchService:
     """Переиспользует адаптеры между участками, чтобы работали throttle и кэш."""
 
     def __init__(self, sources: set[str] | None = None) -> None:
+        from .adapters.atlasbus import AtlasBusAdapter
+        from .adapters.pass_rw import PassRwAdapter
+
         self.sources = sources or {"atlasbus", "pass_rw"}
         self.atlas = AtlasBusAdapter() if "atlasbus" in self.sources else None
         self.pass_rw = (

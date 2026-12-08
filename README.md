@@ -124,6 +124,8 @@ app/
 ├─ core/                 # общее ядро, не зависит от модулей
 │  ├─ config.py          # env и настройки
 │  ├─ db.py              # SQLite-файл, kv и владелец
+│  ├─ clock.py           # время Europe/Minsk
+│  ├─ commands.py        # подсказки команд Telegram
 │  ├─ owner.py           # owner-only
 │  ├─ scheduler.py       # один цикл фоновых задач
 │  ├─ module.py          # контракт Module и MenuItem
@@ -143,6 +145,8 @@ app/
 │  └─ _template/         # шаблон для нового модуля
 ├─ bot.py                # сборка модулей и запуск
 └─ cli.py                # запуск поиска без Telegram
+
+main.py                  # вход для Bot-Hosting
 ```
 
 ## Как добавить модуль
@@ -158,15 +162,19 @@ app/
 
 ## Деплой
 
-Бот работает через long polling, входящие порты не нужны. Подойдёт бесплатный
-Linux с постоянным диском: Oracle Cloud Always Free или старый Android + Termux.
+Основной бесплатный вариант без карты — **Bot-Hosting Free**: 256 МБ RAM,
+512 МБ диска, без сна, SQLite на постоянном диске, бэкапы каждый час.
+Нужно вручную продлевать каждые 4 дня.
+
+Пошагово: `deploy/bot-hosting.md`.
+
+Альтернативы с Docker: Oracle Cloud Always Free или старый Android + Termux.
+Подробно: `deploy/README.md`.
 
 ```bash
 docker compose up -d --build
 docker compose logs -f
 ```
-
-Подробно: `deploy/README.md`.
 
 Перед запуском на сервере останови локального бота — иначе два polling-инстанса
 с одним токеном конфликтуют.

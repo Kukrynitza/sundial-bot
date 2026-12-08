@@ -11,6 +11,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, Message
 
+from app.core import clock
 from app.core.owner import is_owner
 from app.core.ui import REPLY_MENU_TEXTS, render
 
@@ -178,7 +179,7 @@ async def _show_calendar(
     if not data.get("from_city") or not data.get("to_city"):
         await _start_from(event, state, keep_mode=True)
         return
-    today = date.today()
+    today = clock.today()
     max_date = today + timedelta(days=MAX_DAYS)
     await state.update_data(step="date")
     await _render(
@@ -191,7 +192,7 @@ async def _show_calendar(
 async def _show_transport(event: Message | CallbackQuery, state: FSMContext) -> None:
     data = await state.get_data()
     if not data.get("date"):
-        today = date.today()
+        today = clock.today()
         await _show_calendar(event, state, today.year, today.month)
         return
     await state.update_data(step="transport")
@@ -253,7 +254,7 @@ async def cb_city_to(callback: CallbackQuery, state: FSMContext) -> None:
     city = callback.data.split(":", 1)[1]
     await callback.answer()
     await state.update_data(to_city=city, step="date")
-    today = date.today()
+    today = clock.today()
     await _show_calendar(callback, state, today.year, today.month)
 
 
@@ -301,7 +302,7 @@ async def msg_to_text(message: Message, state: FSMContext) -> None:
         pass
     await state.update_data(to_city=city, step="date")
     await state.set_state(None)
-    today = date.today()
+    today = clock.today()
     await _show_calendar(message, state, today.year, today.month)
 
 
@@ -350,7 +351,7 @@ async def cb_cal_day(callback: CallbackQuery, state: FSMContext) -> None:
         await callback.answer("Некорректная дата", show_alert=True)
         return
 
-    today = date.today()
+    today = clock.today()
     if selected < today or selected > today + timedelta(days=MAX_DAYS):
         await callback.answer("Эта дата недоступна", show_alert=True)
         return
@@ -646,7 +647,7 @@ async def cb_recent(callback: CallbackQuery, state: FSMContext) -> None:
         to_city=route["to_city"],
         step="date",
     )
-    today = date.today()
+    today = clock.today()
     await _show_calendar(callback, state, today.year, today.month)
 
 
@@ -663,7 +664,7 @@ async def cb_flow_back(callback: CallbackQuery, state: FSMContext) -> None:
     elif step == "date":
         await _start_to(callback, state)
     elif step in {"transport", "results"}:
-        today = date.today()
+        today = clock.today()
         await _show_calendar(callback, state, today.year, today.month)
     else:
         await _start_from(callback, state, keep_mode=True)
@@ -674,7 +675,7 @@ async def cb_flow_date(callback: CallbackQuery, state: FSMContext) -> None:
     if not await _allowed(callback):
         return
     await callback.answer()
-    today = date.today()
+    today = clock.today()
     await _show_calendar(callback, state, today.year, today.month)
 
 

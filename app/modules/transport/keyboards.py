@@ -10,6 +10,7 @@ from aiogram.types import (
     ReplyKeyboardMarkup,
 )
 
+from app.core import clock
 from app.core.ui import main_menu_reply_kb
 
 from .models import Trip
@@ -167,7 +168,7 @@ def calendar_kb(
     max_date: date | None = None,
     back_callback: str = "flow_back",
 ) -> InlineKeyboardMarkup:
-    today = today or date.today()
+    today = today or clock.today()
     max_date = max_date or (today + timedelta(days=90))
 
     prev_year, prev_month = (year, month - 1) if month > 1 else (year - 1, 12)

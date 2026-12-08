@@ -12,7 +12,6 @@ from typing import Any
 from urllib.parse import urlencode, urljoin
 
 import httpx
-from bs4 import BeautifulSoup
 
 from .. import php_serialize
 from ..models import SeatOption, Trip
@@ -427,6 +426,8 @@ def parse_trains(
     to_code: str,
 ) -> list[Trip]:
     """Чистый парсер HTML БЧ. Не делает сетевых запросов."""
+    from bs4 import BeautifulSoup
+
     soup = BeautifulSoup(html_text, "html.parser")
     trips: list[Trip] = []
 

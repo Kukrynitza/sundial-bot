@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass
 from datetime import date, datetime
 
-from dateparser.search import search_dates
+from app.core import clock
 
 
 @dataclass(slots=True)
@@ -49,8 +49,10 @@ def parse_query(text: str, now: datetime | None = None) -> Query | None:
     if not raw:
         return None
 
-    now = now or datetime.now()
+    now = now or clock.now()
     on_date = now.date()
+
+    from dateparser.search import search_dates
 
     found = search_dates(
         raw,

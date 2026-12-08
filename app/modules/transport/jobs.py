@@ -13,8 +13,6 @@ from app.core.config import settings
 from app.core.owner import get_owner_id
 
 from . import storage
-from .adapters.atlasbus import AtlasBusAdapter
-from .adapters.pass_rw import PassRwAdapter
 from .formatting import format_trip_notification
 from .models import Trip
 
@@ -32,6 +30,9 @@ def _is_due(watch: dict[str, Any], now: float) -> bool:
 
 async def check_watches(bot: Bot) -> None:
     """Один проход по наблюдениям. Вызывается планировщиком раз в минуту."""
+    from .adapters.atlasbus import AtlasBusAdapter
+    from .adapters.pass_rw import PassRwAdapter
+
     atlas = AtlasBusAdapter()
     pass_rw = PassRwAdapter(
         min_interval=3.0,

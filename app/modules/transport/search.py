@@ -6,8 +6,6 @@ from datetime import date
 
 from app.core.config import settings
 
-from .adapters.atlasbus import AtlasBusAdapter
-from .adapters.pass_rw import PassRwAdapter
 from .result import SearchResult
 
 log = logging.getLogger(__name__)
@@ -24,6 +22,9 @@ async def search_all(
     sources: {"atlasbus"}, {"pass_rw"} или None (оба).
     Если один источник упал, возвращает результаты второго и текст ошибки.
     """
+    from .adapters.atlasbus import AtlasBusAdapter
+    from .adapters.pass_rw import PassRwAdapter
+
     adapters = []
     if sources is None or "atlasbus" in sources:
         adapters.append(AtlasBusAdapter())

@@ -5,7 +5,7 @@ import time
 from datetime import datetime
 from typing import Any
 
-from app.core import db as core_db
+from app.core import clock, db as core_db
 
 from .models import Trip
 from .serialization import trip_from_dict, trip_label, trip_to_dict
@@ -256,7 +256,7 @@ async def deactivate_all_watches(user_id: int) -> int:
 
 
 async def expire_watches(now: datetime | None = None) -> None:
-    now = now or datetime.now()
+    now = now or clock.now()
     db = await core_db.connect()
     try:
         await db.execute(
