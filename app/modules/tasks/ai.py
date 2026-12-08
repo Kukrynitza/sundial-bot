@@ -9,6 +9,7 @@ import httpx
 
 from app.core import clock
 from app.core.config import settings
+from app.core.http import post_json
 
 from .models import TaskDraft
 from .parsing import draft_from_json
@@ -82,10 +83,8 @@ async def _request(parts: list[dict]) -> TaskDraft:
     }
 
     try:
-        async with httpx.AsyncClient(timeout=90) as client:
-            response = await client.post(url, headers=headers, json=payload)
-            response.raise_for_status()
-            data = response.json()
+        response = await post_json(url, headers=headers, json=payload, timeout=90)
+        data = response.json()
     except httpx.HTTPStatusError as exc:
         status = exc.response.status_code
         if status == 429:

@@ -55,3 +55,11 @@ def test_format_task_card_and_list() -> None:
 def test_format_done_task() -> None:
     task = _task(status="done")
     assert "✅" in format_task_card(task)
+
+
+def test_format_list_marks_overdue_and_future_dates() -> None:
+    overdue = _task(id=2, due_date=date(2026, 12, 1), due_time=None)
+    future = _task(id=3, due_date=date(2026, 12, 10), due_time=time(9, 30))
+    text = format_task_list([overdue, future], title="Задачи")
+    assert "⚠️ 01.12" in text
+    assert "10.12 09:30" in text

@@ -40,7 +40,7 @@ async def _send(
     if await core_db.get_kv(key) == today:
         return
 
-    tasks = await storage.list_tasks(owner, on_date=clock.today())
+    tasks = await storage.list_tasks(owner, end=clock.today())
     if not tasks:
         await core_db.set_kv(key, today)
         return

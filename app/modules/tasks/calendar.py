@@ -6,6 +6,7 @@ from datetime import date, time
 import httpx
 
 from app.core.config import settings
+from app.core.http import post_json
 
 log = logging.getLogger(__name__)
 
@@ -26,10 +27,12 @@ async def _call(action: str, **payload) -> dict:
         **payload,
     }
     try:
-        async with httpx.AsyncClient(timeout=45, follow_redirects=True) as client:
-            response = await client.post(settings.tasks_webapp_url, json=body)
-            response.raise_for_status()
-            data = response.json()
+        response = await post_json(
+            settings.tasks_webapp_url,
+            json=body,
+            timeout=45,
+        )
+        data = response.json()
     except httpx.HTTPStatusError as exc:
         log.warning("Apps Script %s: HTTP %s", action, exc.response.status_code)
         raise CalendarError("Google Calendar вернул ошибку") from exc

@@ -45,7 +45,8 @@ async def get_task(task_id: int, user_id: int) -> Task | None:
 
 
 async def list_day(user_id: int, on_date: date | None = None) -> list[Task]:
-    return await storage.list_tasks(user_id, on_date=on_date or clock.today())
+    target = on_date or clock.today()
+    return await storage.list_tasks(user_id, end=target)
 
 
 async def list_week(user_id: int) -> list[Task]:

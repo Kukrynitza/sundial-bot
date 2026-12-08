@@ -3,6 +3,7 @@ from __future__ import annotations
 import html
 from datetime import date
 
+from app.core import clock
 from app.core.dates import format_due_ru
 
 from .models import Task, TaskDraft
@@ -13,7 +14,10 @@ def _esc(value: object) -> str:
 
 
 def format_draft(draft: TaskDraft) -> str:
-    when = format_due_ru(draft.due_date, draft.due_time) if draft.due_date else "дата не указана"
+    if draft.due_date:
+        when = format_due_ru(draft.due_date, draft.due_time)
+    else:
+        when = "сегодня (дата не указана)"
     lines = [
         "🎤 <b>Новая задача</b>",
         "",
@@ -48,8 +52,19 @@ def format_task_list(
         return "\n".join(lines)
 
     lines.append("")
+    today = clock.today()
     for task in tasks:
-        when = task.due_time.strftime("%H:%M") if task.due_time else "—"
+        time_part = task.due_time.strftime("%H:%M") if task.due_time else ""
+        if task.due_date < today:
+            when = f"⚠️ {task.due_date:%d.%m}"
+            if time_part:
+                when += f" {time_part}"
+        elif task.due_date == today:
+            when = time_part or "—"
+        else:
+            when = f"{task.due_date:%d.%m}"
+            if time_part:
+                when += f" {time_part}"
         lines.append(f"• <b>{when}</b> — {_esc(task.title)}")
     return "\n".join(lines)
 
