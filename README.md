@@ -65,13 +65,19 @@ python -m app.bot
 
 ```
 /start
+/menu
+/transport
+/bus Минск Гомель 20.12
+/train Минск Гомель 20.12
 /search
-Минск → Гомель 20.12
 /watches
 ```
 
+`/menu` — главное меню, из него можно перейти в любой раздел.
+`/transport` — меню транспорта: поезда, автобусы, всё, наблюдения.
+`/bus` и `/train` — быстрый поиск только автобусов или только поездов.
 `/search` открывает сценарий с кнопками: город → город → календарь → транспорт → результаты.
-Свободный текст тоже работает, но для повседневного поиска удобнее `/search`.
+Свободный текст тоже работает: `Минск → Гомель 20.12`.
 
 ## Тесты
 
@@ -106,17 +112,40 @@ PASS_RW_USE_GOOGLE_PROXY=0
 
 ```
 app/
-├─ adapters/
-│  ├─ atlasbus.py     # JSON API AtlasBus
-│  └─ pass_rw.py      # HTML + PHP-блок + JS-cookie БЧ
-├─ bot.py             # aiogram 3, owner-only
-├─ scheduler.py       # проверка наблюдений
-├─ storage.py         # SQLite: наблюдения, кэш поисков
-├─ formatting.py      # сообщения для Telegram и CLI
-├─ parser.py          # «Минск → Гомель 20.12»
-├─ models.py          # Trip, SeatOption
-└─ cli.py             # запуск без Telegram
+├─ core/                 # общее ядро, не зависит от модулей
+│  ├─ config.py          # env и настройки
+│  ├─ db.py              # SQLite-файл, kv и владелец
+│  ├─ owner.py           # owner-only
+│  ├─ scheduler.py       # один цикл фоновых задач
+│  ├─ module.py          # контракт Module и MenuItem
+│  └─ ui.py              # главное меню и навигация
+├─ modules/
+│  ├─ transport/         # билеты: поезда и автобусы
+│  │  ├─ adapters/
+│  │  │  ├─ atlasbus.py  # JSON API AtlasBus
+│  │  │  └─ pass_rw.py   # HTML + PHP-блок + JS-cookie БЧ
+│  │  ├─ router.py       # команды /transport, /bus, /train
+│  │  ├─ search_flow.py  # сценарий с кнопками
+│  │  ├─ jobs.py         # проверка наблюдений
+│  │  ├─ storage.py      # SQLite: наблюдения и кэш поисков
+│  │  ├─ formatting.py   # сообщения для Telegram и CLI
+│  │  ├─ parser.py       # «Минск → Гомель 20.12»
+│  │  └─ models.py       # Trip, SeatOption
+│  └─ _template/         # шаблон для нового модуля
+├─ bot.py                # сборка модулей и запуск
+└─ cli.py                # запуск поиска без Telegram
 ```
+
+## Как добавить модуль
+
+1. Скопируй `app/modules/_template` в `app/modules/<имя>`.
+2. Поменяй `name`, `MenuItem` и роутер.
+3. Добавь модуль в `MODULES` в `app/bot.py`.
+
+Модуль не должен импортировать другие модули. Общее — только `app.core`.
+Если модулю нужна БД — используй `app.core.db.connect()`. Если нет — не используй.
+
+Подробнее: `app/modules/_template/README.md`.
 
 ## Ограничения
 
