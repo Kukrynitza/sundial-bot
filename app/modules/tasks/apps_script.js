@@ -21,9 +21,10 @@ const LIST_ID_PROP = 'TASK_LIST_ID';
 const DEFAULT_LIST_TITLE = 'SunDial';
 const MAX_TITLE = 1024;
 const MAX_NOTES = 8192;
+const VERSION = 'tasks-v1';
 
 function doGet() {
-  return json({ ok: true, service: 'sundial-tasks' });
+  return json({ ok: true, service: 'sundial-tasks', version: VERSION });
 }
 
 function doPost(e) {
@@ -49,7 +50,28 @@ function doPost(e) {
     switch (action) {
       case 'ping': {
         const list = Tasks.Tasklists.get(listId);
-        return json({ ok: true, pong: true, list: list.title });
+        return json({
+          ok: true,
+          pong: true,
+          list: list.title,
+          version: VERSION,
+          tasks_service: typeof Tasks !== 'undefined',
+        });
+      }
+
+      case 'diag': {
+        if (typeof Tasks === 'undefined') {
+          return json({ ok: true, version: VERSION, tasks: false });
+        }
+        const id = getTaskListId();
+        const list = Tasks.Tasklists.get(id);
+        return json({
+          ok: true,
+          version: VERSION,
+          tasks: true,
+          list_id: id,
+          list_title: list.title,
+        });
       }
 
       case 'create': {
@@ -103,7 +125,13 @@ function doPost(e) {
     }
   } catch (err) {
     console.error(err && err.stack ? err.stack : String(err));
-    return json({ ok: false, error: 'internal error' });
+    const debug =
+      PropertiesService.getScriptProperties().getProperty('DEBUG') === '1';
+    return json({
+      ok: false,
+      error: debug ? String(err) : 'internal error',
+      version: VERSION,
+    });
   }
 }
 
@@ -122,6 +150,9 @@ function safeEqual(a, b) {
 }
 
 function getTaskListId() {
+  if (typeof Tasks === 'undefined') {
+    throw new Error('Tasks advanced service is not enabled');
+  }
   const props = PropertiesService.getScriptProperties();
   const saved = props.getProperty(LIST_ID_PROP);
   if (saved) {

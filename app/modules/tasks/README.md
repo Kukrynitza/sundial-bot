@@ -101,7 +101,31 @@ curl -s -X POST "URL" \
 - Без секрета можно спамить запросами и жечь квоту Apps Script.
 - Google Tasks API не умеет время и напоминания — их делает бот.
 
-## 6. Ограничения
+## 6. Если `internal error`
+
+1. В Apps Script → **Настройки проекта** → **Свойства скрипта** добавь:
+
+```text
+DEBUG = 1
+```
+
+2. **Deploy → Manage deployments → New version → Deploy**.
+3. Выполни:
+
+```bash
+curl -sL -X POST "URL" -H "Content-Type: application/json" \
+  -d '{"secret":"SECRET","action":"diag"}'
+```
+
+4. В ответе будет точная ошибка, например:
+   - `Tasks advanced service is not enabled`;
+   - `Authorization is required`;
+   - `API is not enabled`.
+5. После диагностики убери `DEBUG=1` (или поставь `0`) и снова задеплой новую версию.
+
+Если `ping` возвращает `calendar`, а не `list`, значит работает старая версия кода — нужен **New version**.
+
+## 7. Ограничения
 
 - 256 МБ RAM: Google SDK не используется, только HTTPS к Apps Script.
 - Gemini free tier имеет лимиты; при 429 бот попросит повторить позже.
