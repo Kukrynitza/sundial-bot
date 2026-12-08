@@ -12,11 +12,11 @@ from app.core.owner import get_owner_id
 from . import google_tasks, service, storage
 from .formatting import format_day_title, format_reminder, format_task_list
 from .keyboards import task_list_kb, tasks_menu_kb
-
 log = logging.getLogger(__name__)
 
 MORNING_HOUR = 8
 EVENING_HOUR = 21
+CLEANUP_HOUR = 4
 SYNC_INTERVAL = 300
 
 
@@ -90,6 +90,26 @@ async def run_reminders(bot: Bot) -> None:
             log.exception("Не удалось отправить напоминание по задаче %s", task.id)
             continue
         await storage.mark_reminded(task.id, owner)
+
+
+async def run_cleanup(bot: Bot) -> None:
+    now = clock.now()
+    if now.hour != CLEANUP_HOUR:
+        return
+    owner = await get_owner_id()
+    if owner is None:
+        return
+    today = now.date().isoformat()
+    if await core_db.get_kv("tasks_cleanup_sent") == today:
+        return
+    try:
+        removed = await service.cleanup(owner)
+    except Exception:
+        log.exception("Не удалось очистить старые записи")
+        return
+    await core_db.set_kv("tasks_cleanup_sent", today)
+    if removed:
+        log.info("Очищено старых записей: %s", removed)
 
 
 async def _morning(bot: Bot, owner: int, today: str) -> None:

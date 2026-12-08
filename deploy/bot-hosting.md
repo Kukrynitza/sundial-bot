@@ -44,7 +44,8 @@ TASKS_WEBAPP_SECRET=...
 
 `BOT_TOKEN`, `GEMINI_API_KEY` и `TASKS_WEBAPP_SECRET` отметь как **Secret**.
 Для задач сначала настрой Apps Script: `app/modules/tasks/README.md`.
-В Apps Script включи **Services → Tasks API**, иначе Google Tasks не заработает.
+В Apps Script включи **Services → Tasks API** и создай список и календарь
+**SunDial**, иначе задачи и мероприятия не заработают.
 
 ## 4. Запуск
 
@@ -54,7 +55,7 @@ TASKS_WEBAPP_SECRET=...
 
 ```text
 Подсказки команд установлены: start, menu, transport, ..., tasks
-Планировщик запущен: 3 задач
+Планировщик запущен: 4 задач
 Start polling
 Run polling for bot @Bel3Trans3Bot
 ```

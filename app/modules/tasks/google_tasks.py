@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import date
+from datetime import date, datetime
 
 import httpx
 
@@ -12,7 +12,7 @@ log = logging.getLogger(__name__)
 
 
 class GoogleTasksError(RuntimeError):
-    """Ошибка Google Apps Script / Google Tasks."""
+    """Ошибка Google Apps Script / Google Tasks / Google Calendar."""
 
 
 async def _call(action: str, **payload) -> dict:
@@ -94,3 +94,83 @@ async def list_tasks() -> list[dict]:
 
 async def ping() -> dict:
     return await _call("ping")
+
+
+def event_description(notes: str, category: str) -> str:
+    text = (notes or "").strip()
+    tag = f"#{category}" if category else ""
+    if tag and text:
+        return f"{tag}\n{text}"
+    return tag or text
+
+
+def parse_event_description(value: str) -> tuple[str, str]:
+    text = (value or "").replace("\r\n", "\n").strip()
+    if not text:
+        return "", ""
+    first, _, rest = text.partition("\n")
+    if first.startswith("#") and " " not in first and len(first) > 1:
+        return rest.strip(), first[1:].strip().lower()
+    return text, ""
+
+
+async def create_event(
+    title: str,
+    notes: str,
+    category: str,
+    start: datetime,
+    end: datetime,
+    remind_before: int,
+) -> str:
+    data = await _call(
+        "event_create",
+        event={
+            "title": title,
+            "notes": notes,
+            "category": category,
+            "start": start.strftime("%Y-%m-%dT%H:%M"),
+            "end": end.strftime("%Y-%m-%dT%H:%M"),
+            "remind_before": remind_before,
+        },
+    )
+    event_id = str(data.get("event_id") or "")
+    if not event_id:
+        raise GoogleTasksError("Google Calendar не вернул ID события")
+    return event_id
+
+
+async def update_event(
+    event_id: str,
+    title: str,
+    notes: str,
+    category: str,
+    start: datetime,
+    end: datetime,
+    remind_before: int,
+) -> None:
+    await _call(
+        "event_update",
+        event_id=event_id,
+        event={
+            "title": title,
+            "notes": notes,
+            "category": category,
+            "start": start.strftime("%Y-%m-%dT%H:%M"),
+            "end": end.strftime("%Y-%m-%dT%H:%M"),
+            "remind_before": remind_before,
+        },
+    )
+
+
+async def delete_event(event_id: str) -> None:
+    await _call("event_delete", event_id=event_id)
+
+
+async def list_events(start: date, end: date) -> list[dict]:
+    data = await _call(
+        "event_list",
+        start=start.isoformat(),
+        end=end.isoformat(),
+    )
+    events = data.get("events", [])
+    return events if isinstance(events, list) else []

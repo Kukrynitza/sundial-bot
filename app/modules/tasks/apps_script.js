@@ -18,10 +18,13 @@
 const SECRET_PROP = 'SECRET';
 const LIST_TITLE_PROP = 'TASK_LIST_TITLE';
 const LIST_ID_PROP = 'TASK_LIST_ID';
+const CALENDAR_TITLE_PROP = 'CALENDAR_TITLE';
 const DEFAULT_LIST_TITLE = 'SunDial';
+const DEFAULT_CALENDAR_TITLE = 'SunDial';
 const MAX_TITLE = 1024;
 const MAX_NOTES = 8192;
-const VERSION = 'tasks-v1';
+const MAX_REMIND = 40320;
+const VERSION = 'tasks-v2';
 
 function doGet() {
   return json({ ok: true, service: 'sundial-tasks', version: VERSION });
@@ -50,10 +53,17 @@ function doPost(e) {
     switch (action) {
       case 'ping': {
         const list = Tasks.Tasklists.get(listId);
+        let calendar = null;
+        try {
+          calendar = getCalendar().getName();
+        } catch (err) {
+          calendar = null;
+        }
         return json({
           ok: true,
           pong: true,
           list: list.title,
+          calendar: calendar,
           version: VERSION,
           tasks_service: typeof Tasks !== 'undefined',
         });
@@ -65,12 +75,19 @@ function doPost(e) {
         }
         const id = getTaskListId();
         const list = Tasks.Tasklists.get(id);
+        let calendar = null;
+        try {
+          calendar = getCalendar().getName();
+        } catch (err) {
+          calendar = String(err);
+        }
         return json({
           ok: true,
           version: VERSION,
           tasks: true,
           list_id: id,
           list_title: list.title,
+          calendar: calendar,
         });
       }
 
@@ -119,6 +136,35 @@ function doPost(e) {
 
       case 'list':
         return json({ ok: true, tasks: listTasks(listId) });
+
+      case 'event_create': {
+        const event = cleanEvent(body.event);
+        const created = createCalendarEvent(event);
+        return json({ ok: true, event_id: created.getId() });
+      }
+
+      case 'event_update': {
+        const eventId = String(body.event_id || '');
+        const event = cleanEvent(body.event);
+        const existing = getCalendarEvent(eventId);
+        existing.setTitle(event.title);
+        existing.setTime(event.start, event.end);
+        applyEventDetails(existing, event);
+        return json({ ok: true, event_id: eventId });
+      }
+
+      case 'event_delete': {
+        const eventId = String(body.event_id || '');
+        getCalendarEvent(eventId).deleteEvent();
+        return json({ ok: true });
+      }
+
+      case 'event_list': {
+        return json({
+          ok: true,
+          events: listEvents(String(body.start || ''), String(body.end || '')),
+        });
+      }
 
       default:
         return json({ ok: false, error: 'unknown action' });
@@ -185,6 +231,144 @@ function getTask(listId, taskId) {
   return task;
 }
 
+function getCalendar() {
+  const props = PropertiesService.getScriptProperties();
+  const title =
+    props.getProperty(CALENDAR_TITLE_PROP) || DEFAULT_CALENDAR_TITLE;
+  const calendars = CalendarApp.getCalendarsByName(title);
+  if (!calendars || calendars.length === 0) {
+    throw new Error('calendar not found: ' + title);
+  }
+  return calendars[0];
+}
+
+function getCalendarEvent(eventId) {
+  if (!eventId) throw new Error('empty event id');
+  const event = getCalendar().getEventById(eventId);
+  if (!event) throw new Error('event not found');
+  return event;
+}
+
+function parseDateTime(value) {
+  const match = String(value || '').match(
+    /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})$/
+  );
+  if (!match) throw new Error('bad datetime');
+  const parts = match.slice(1).map(Number);
+  const date = new Date(
+    parts[0],
+    parts[1] - 1,
+    parts[2],
+    parts[3],
+    parts[4]
+  );
+  if (
+    date.getFullYear() !== parts[0] ||
+    date.getMonth() !== parts[1] - 1 ||
+    date.getDate() !== parts[2] ||
+    date.getHours() !== parts[3] ||
+    date.getMinutes() !== parts[4]
+  ) {
+    throw new Error('bad datetime');
+  }
+  return date;
+}
+
+function cleanEvent(input) {
+  if (!input || typeof input !== 'object') throw new Error('bad event');
+
+  const title = String(input.title || '').trim().slice(0, MAX_TITLE);
+  if (!title) throw new Error('empty title');
+
+  const notes = String(input.notes || '').trim().slice(0, MAX_NOTES);
+  const category = String(input.category || '')
+    .trim()
+    .replace(/^#/, '')
+    .slice(0, 32);
+
+  const start = parseDateTime(String(input.start || ''));
+  let end = parseDateTime(String(input.end || ''));
+  if (end.getTime() <= start.getTime()) {
+    end = new Date(start.getTime() + 60 * 60 * 1000);
+  }
+
+  let remind = Number(input.remind_before || 0);
+  if (!isFinite(remind) || remind < 0) remind = 0;
+  if (remind > MAX_REMIND) remind = MAX_REMIND;
+
+  return {
+    title: title,
+    notes: notes,
+    category: category,
+    start: start,
+    end: end,
+    remind: remind,
+  };
+}
+
+function applyEventDetails(event, data) {
+  let description = '';
+  if (data.category) description += '#' + data.category;
+  if (data.notes) description += (description ? '\n' : '') + data.notes;
+  event.setDescription(description);
+
+  event.removeAllReminders();
+  if (data.remind > 0) {
+    event.addPopupReminder(data.remind);
+  }
+}
+
+function createCalendarEvent(data) {
+  const event = getCalendar().createEvent(data.title, data.start, data.end);
+  applyEventDetails(event, data);
+  return event;
+}
+
+function pad2(value) {
+  return (value < 10 ? '0' : '') + value;
+}
+
+function formatDateTime(value) {
+  return (
+    value.getFullYear() +
+    '-' +
+    pad2(value.getMonth() + 1) +
+    '-' +
+    pad2(value.getDate()) +
+    'T' +
+    pad2(value.getHours()) +
+    ':' +
+    pad2(value.getMinutes())
+  );
+}
+
+function parseDateOnly(value) {
+  const parts = String(value || '').split('-').map(Number);
+  if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) {
+    throw new Error('bad date');
+  }
+  return new Date(parts[0], parts[1] - 1, parts[2]);
+}
+
+function listEvents(startValue, endValue) {
+  const start = parseDateOnly(startValue);
+  const end = parseDateOnly(endValue);
+  end.setDate(end.getDate() + 1);
+
+  return getCalendar()
+    .getEvents(start, end)
+    .map(function (event) {
+      return {
+        event_id: event.getId(),
+        title: event.getTitle() || '',
+        description: event.getDescription() || '',
+        start: formatDateTime(event.getStartTime()),
+        end: formatDateTime(event.getEndTime()),
+        reminders: event.getPopupReminders() || [],
+      };
+    });
+}
+
 function cleanTask(task) {
   if (!task || typeof task !== 'object') throw new Error('bad task');
 
@@ -249,6 +433,7 @@ function listTasks(listId) {
       title: task.title || '',
       notes: task.notes || '',
       due: task.due || null,
+      completed: task.completed || null,
       status: task.status || 'needsAction',
     };
   });

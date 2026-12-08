@@ -22,7 +22,7 @@ from app.core.ui import build_ui_router
 from app.modules import tasks
 from app.modules.tasks import ai as tasks_ai
 from app.modules.tasks import google_tasks
-from app.modules.tasks.models import TaskDraft
+from app.modules.tasks.models import KIND_EVENT, TaskDraft
 from app.tests.manual_e2e import (
     OWNER_ID,
     MockSession,
@@ -40,8 +40,21 @@ async def main() -> None:
     await tasks.storage.init_db()
 
     remote: dict[str, dict] = {}
+    events: dict[str, dict] = {}
 
     async def fake_extract(text: str) -> TaskDraft:
+        if "ярмарка" in text.lower():
+            return TaskDraft(
+                title="Ярмарка вакансий",
+                due_date=date(2026, 12, 12),
+                due_time=time(10, 0),
+                notes="взять резюме",
+                remind_before=60,
+                kind=KIND_EVENT,
+                category="работа",
+                end_date=date(2026, 12, 12),
+                end_time=time(12, 0),
+            )
         return TaskDraft(
             title="Созвон с врачом",
             due_date=date(2026, 12, 9),
@@ -81,6 +94,28 @@ async def main() -> None:
     async def fake_list():
         return list(remote.values())
 
+    async def fake_create_event(title, notes, category, start, end, remind_before):
+        description = (f"#{category}\n" if category else "") + notes
+        events["e1"] = {
+            "event_id": "e1",
+            "title": title,
+            "description": description,
+            "start": start.strftime("%Y-%m-%dT%H:%M"),
+            "end": end.strftime("%Y-%m-%dT%H:%M"),
+        }
+        return "e1"
+
+    async def fake_update_event(
+        event_id, title, notes, category, start, end, remind_before
+    ):
+        await fake_create_event(title, notes, category, start, end, remind_before)
+
+    async def fake_delete_event(event_id):
+        events.pop(event_id, None)
+
+    async def fake_list_events(start, end):
+        return list(events.values())
+
     tasks_ai.extract_from_text = fake_extract  # type: ignore[assignment]
     google_tasks.create_task = fake_create  # type: ignore[assignment]
     google_tasks.update_task = fake_update  # type: ignore[assignment]
@@ -88,6 +123,10 @@ async def main() -> None:
     google_tasks.reopen_task = fake_reopen  # type: ignore[assignment]
     google_tasks.delete_task = fake_delete  # type: ignore[assignment]
     google_tasks.list_tasks = fake_list  # type: ignore[assignment]
+    google_tasks.create_event = fake_create_event  # type: ignore[assignment]
+    google_tasks.update_event = fake_update_event  # type: ignore[assignment]
+    google_tasks.delete_event = fake_delete_event  # type: ignore[assignment]
+    google_tasks.list_events = fake_list_events  # type: ignore[assignment]
 
     session = MockSession()
     bot = Bot(
@@ -150,6 +189,32 @@ async def main() -> None:
     step = await send_callback("task:done:1:today", step)
     print("AFTER DONE:", step.text[:180].replace("\n", " | "))
     print("REMOTE STATUS:", remote.get("r1", {}).get("status"))
+
+    step = await send_callback("tasks:add", step)
+    step = await send_text("в субботу с 10 до 12 ярмарка вакансий, работа")
+    print("EVENT DRAFT:", step.text[:200].replace("\n", " | "))
+    step = await send_callback("draft:save", step)
+    print("EVENT SAVED:", step.text[:200].replace("\n", " | "))
+    print("CALENDAR:", events.get("e1"))
+    print(
+        "EVENT BUTTONS:",
+        [
+            button.text
+            for row in (step.reply_markup.inline_keyboard if step.reply_markup else [])
+            for button in row
+        ],
+    )
+
+    step = await send_callback("task:resched:2:today", step)
+    print("RESCHED:", step.text.replace("\n", " | ")[:120])
+    step = await send_callback("task:resched:2:today:plus1", step)
+    print("RESCHED APPLIED:", step.text.replace("\n", " | ")[:160])
+
+    step = await send_callback("task:card:2:today", step)
+    step = await send_callback("task:field:kind:2:today", step)
+    print("KIND MENU:", step.text.replace("\n", " | ")[:120])
+    step = await send_callback("task:setkind:task:2:today", step)
+    print("NOW TASK:", step.text.replace("\n", " | ")[:160])
 
     await bot.session.close()
 

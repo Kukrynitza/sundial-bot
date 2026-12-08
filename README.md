@@ -23,6 +23,8 @@
   - поезда — раз в 15 минут;
   - один запрос на маршрут/дату, даже если наблюдений несколько;
   - при появлении мест — уведомление с кнопками «Купить», «Продолжать следить», «Стоп».
+- Задачи и мероприятия голосом или текстом: задачи — в Google Tasks,
+  мероприятия с периодом — в Google Calendar. Тип и категорию распознаёт Gemini.
 - **Owner-only**: бот отвечает только владельцу, остальным — полная тишина.
 
 ## Установка
@@ -87,10 +89,13 @@ python -m app.bot
 Свободный текст тоже работает: `Минск → Гомель 20.12`.
 
 `/tasks` — меню задач. `/tasks_add` — добавить задачу голосом или текстом.
-`/tasks_today`, `/tasks_week` и `/tasks_inbox` — списки задач.
+`/tasks_today`, `/tasks_week` и `/tasks_inbox` — списки.
 Голосовое сообщение тоже создаёт задачу.
-Задачи уходят в Google Tasks, в отдельный список **SunDial**. Время пишется в название
-(`17:30 Созвон`), а напоминания присылает бот. Подробно: `app/modules/tasks/README.md`.
+Задачи уходят в Google Tasks, список **SunDial**, мероприятия — в Google Calendar,
+календарь **SunDial**. Тип определяет Gemini: если назван период — «с 10 до 12» —
+получается мероприятие. Время задачи пишется в название (`17:30 Созвон`),
+напоминания задач присылает бот, мероприятия — Google Calendar.
+Подробно: `app/modules/tasks/README.md`.
 
 При вводе `/` Telegram показывает подсказки с описаниями — бот устанавливает их
 автоматически при запуске. Команды модулей добавляются в `Module.commands`.
@@ -153,13 +158,13 @@ app/
 │  │  ├─ formatting.py   # сообщения для Telegram и CLI
 │  │  ├─ parser.py       # «Минск → Гомель 20.12»
 │  │  └─ models.py       # Trip, SeatOption
-│  ├─ tasks/             # задачи + Google Tasks
+│  ├─ tasks/             # задачи и мероприятия: Google Tasks + Calendar
 │  │  ├─ ai.py           # Gemini: голос/текст → JSON
-│  │  ├─ google_tasks.py # Apps Script Web App
+│  │  ├─ google_tasks.py # Apps Script Web App (Tasks + Calendar)
 │  │  ├─ router.py       # /tasks, голос, карточки
-│  │  ├─ service.py      # создание/закрытие/перенос
-│  │  ├─ storage.py      # SQLite: задачи, время, напоминания
-│  │  └─ apps_script.js  # код для Google Apps Script (Tasks API)
+│  │  ├─ service.py      # создание/закрытие/перенос, синхронизация
+│  │  ├─ storage.py      # SQLite: задачи, события, напоминания
+│  │  └─ apps_script.js  # код для Google Apps Script
 │  └─ _template/         # шаблон для нового модуля
 ├─ bot.py                # сборка модулей и запуск
 └─ cli.py                # запуск поиска без Telegram

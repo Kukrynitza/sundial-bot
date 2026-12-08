@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 import re
-from datetime import date, time, timedelta
+from datetime import date, datetime, time, timedelta
 
 from app.core import clock
 
-from .models import TaskDraft
+from .models import KIND_EVENT, KIND_TASK, TaskDraft
 
 _DATE_NUM_RE = re.compile(r"\b(\d{1,2})[./](\d{1,2})(?:[./](\d{2,4}))?\b")
 _DATE_ISO_RE = re.compile(r"\b(\d{4})-(\d{1,2})-(\d{1,2})\b")
@@ -110,6 +110,11 @@ def parse_datetime_text(text: str, today: date | None = None) -> tuple[date | No
     return parse_date_text(text, today), parse_time_text(text)
 
 
+def normalize_category(value: object) -> str:
+    raw = " ".join(str(value or "").strip().lstrip("#").split())
+    return raw.lower()[:32]
+
+
 def draft_from_json(data: dict, fallback_title: str = "") -> TaskDraft:
     title = str(data.get("title") or fallback_title or "Задача").strip()
     notes = str(data.get("notes") or "").strip()
@@ -130,4 +135,48 @@ def draft_from_json(data: dict, fallback_title: str = "") -> TaskDraft:
         except ValueError:
             due_time = None
 
-    return TaskDraft(title=title, due_date=due_date, due_time=due_time, notes=notes)
+    end_date: date | None = None
+    raw_end_date = data.get("end_date")
+    if raw_end_date:
+        try:
+            end_date = date.fromisoformat(str(raw_end_date))
+        except ValueError:
+            end_date = None
+
+    end_time: time | None = None
+    raw_end_time = data.get("end_time")
+    if raw_end_time:
+        try:
+            end_time = time.fromisoformat(str(raw_end_time))
+        except ValueError:
+            end_time = None
+
+    kind = str(data.get("kind") or KIND_TASK).strip().lower()
+    if kind not in {KIND_TASK, KIND_EVENT}:
+        kind = KIND_TASK
+    if kind == KIND_EVENT:
+        if due_date is None:
+            kind = KIND_TASK
+        elif due_time is None:
+            due_time = time(9, 0)
+
+    if kind == KIND_EVENT:
+        start = datetime.combine(due_date, due_time)
+        end = datetime.combine(end_date or due_date, end_time or due_time)
+        if end <= start:
+            end = start + timedelta(hours=1)
+        end_date, end_time = end.date(), end.time()
+    else:
+        end_date = None
+        end_time = None
+
+    return TaskDraft(
+        title=title,
+        due_date=due_date,
+        due_time=due_time,
+        notes=notes,
+        kind=kind,
+        category=normalize_category(data.get("category")),
+        end_date=end_date,
+        end_time=end_time,
+    )

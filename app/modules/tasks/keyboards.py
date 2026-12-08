@@ -5,7 +5,25 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from app.core.ui import nav_rows
 
 from .formatting import task_button_label
-from .models import Task
+from .models import KIND_EVENT, Task
+
+TASK_REMINDERS = (5, 10, 30, 60, 180, 1440, 0)
+EVENT_REMINDERS = (60, 180, 720, 1440, 2880, 0)
+
+
+def _reminder_label(minutes: int) -> str:
+    if minutes == 0:
+        return "Без напоминания"
+    if minutes % 1440 == 0:
+        days = minutes // 1440
+        if days == 1:
+            return "1 день"
+        if 2 <= days <= 4:
+            return f"{days} дня"
+        return f"{days} дней"
+    if minutes % 60 == 0:
+        return f"{minutes // 60} ч"
+    return f"{minutes} мин"
 
 
 def tasks_menu_kb() -> InlineKeyboardMarkup:
@@ -21,8 +39,9 @@ def tasks_menu_kb() -> InlineKeyboardMarkup:
             ],
             [
                 InlineKeyboardButton(text="🗂️ Выполненные", callback_data="tasks:done"),
-                InlineKeyboardButton(text="🏠 Меню", callback_data="menu:main"),
+                InlineKeyboardButton(text="🕓 Прошедшие", callback_data="tasks:past"),
             ],
+            [InlineKeyboardButton(text="🏠 Меню", callback_data="menu:main")],
         ]
     )
 
@@ -36,7 +55,16 @@ def task_list_kb(
     rows: list[list[InlineKeyboardButton]] = []
     for task in tasks:
         label = task_button_label(task)
-        if task.is_done:
+        if task.is_event:
+            rows.append(
+                [
+                    InlineKeyboardButton(
+                        text=f"🎪 {label}",
+                        callback_data=f"task:card:{task.id}:{view}",
+                    )
+                ]
+            )
+        elif task.is_done:
             rows.append(
                 [
                     InlineKeyboardButton(
@@ -58,7 +86,8 @@ def task_list_kb(
                     ),
                 ]
             )
-    if with_batch and any(not task.is_done for task in tasks):
+    open_tasks = any(not task.is_done and not task.is_event for task in tasks)
+    if with_batch and open_tasks:
         rows.append(
             [
                 InlineKeyboardButton(
@@ -78,9 +107,35 @@ def task_list_kb(
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def task_card_kb(task_id: int, view: str, is_done: bool) -> InlineKeyboardMarkup:
+def task_card_kb(
+    task_id: int,
+    view: str,
+    is_done: bool,
+    is_event: bool = False,
+) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = []
-    if is_done:
+    if is_event:
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text="📅 Сдвинуть",
+                    callback_data=f"task:resched:{task_id}:{view}",
+                ),
+                InlineKeyboardButton(
+                    text="✏️ Изменить",
+                    callback_data=f"task:edit:{task_id}:{view}",
+                ),
+            ]
+        )
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text="🗑️ Удалить",
+                    callback_data=f"task:del:{task_id}:{view}",
+                )
+            ]
+        )
+    elif is_done:
         rows.append(
             [
                 InlineKeyboardButton(
@@ -122,55 +177,81 @@ def task_card_kb(task_id: int, view: str, is_done: bool) -> InlineKeyboardMarkup
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def reschedule_kb(task_id: int, view: str) -> InlineKeyboardMarkup:
+def reschedule_kb(task_id: int, view: str, is_event: bool = False) -> InlineKeyboardMarkup:
     def button(label: str, option: str) -> InlineKeyboardButton:
         return InlineKeyboardButton(
             text=label,
             callback_data=f"task:resched:{task_id}:{view}:{option}",
         )
 
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [button("Сегодня", "today"), button("Завтра", "tomorrow"), button("Послезавтра", "day2")],
-            [button("Выходные", "weekend"), button("Через неделю", "week")],
-            [button("+1 день", "plus1"), button("+1 неделя", "plus7")],
-            [button("📅 Выбрать дату", "pick"), button("Убрать дату", "clear")],
-            *nav_rows(back=f"task:card:{task_id}:{view}"),
-        ]
-    )
+    rows = [
+        [button("Сегодня", "today"), button("Завтра", "tomorrow"), button("Послезавтра", "day2")],
+        [button("Выходные", "weekend"), button("Через неделю", "week")],
+        [button("+1 день", "plus1"), button("+1 неделя", "plus7")],
+    ]
+    if is_event:
+        rows.append([button("📅 Выбрать дату", "pick")])
+    else:
+        rows.append([button("📅 Выбрать дату", "pick"), button("Убрать дату", "clear")])
+    rows.extend(nav_rows(back=f"task:card:{task_id}:{view}"))
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def edit_kb(task_id: int, view: str) -> InlineKeyboardMarkup:
+def edit_kb(task_id: int, view: str, is_event: bool = False) -> InlineKeyboardMarkup:
     def button(label: str, field: str) -> InlineKeyboardButton:
         return InlineKeyboardButton(
             text=label,
             callback_data=f"task:field:{field}:{task_id}:{view}",
         )
 
+    rows = [
+        [button("Название", "title"), button("Категория", "category")],
+        [button("Дата", "date"), button("Время", "time")],
+    ]
+    if is_event:
+        rows.append([button("Конец", "end")])
+    rows.append([button("Напоминание", "reminder"), button("Заметки", "notes")])
+    rows.append([button("Тип: мероприятие/задача", "kind")])
+    rows.extend(nav_rows(back=f"task:card:{task_id}:{view}"))
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def kind_kb(task_id: int, view: str, is_event: bool) -> InlineKeyboardMarkup:
+    target = "task" if is_event else "event"
+    label = "Сделать задачей" if is_event else "Сделать мероприятием"
     return InlineKeyboardMarkup(
         inline_keyboard=[
-            [button("Название", "title"), button("Дата", "date")],
-            [button("Время", "time"), button("Заметки", "notes")],
-            [button("Напоминание", "reminder")],
-            *nav_rows(back=f"task:card:{task_id}:{view}"),
-        ]
-    )
-
-
-def reminder_kb(task_id: int, view: str) -> InlineKeyboardMarkup:
-    def button(label: str, minutes: int) -> InlineKeyboardButton:
-        return InlineKeyboardButton(
-            text=label,
-            callback_data=f"task:remind:{task_id}:{view}:{minutes}",
-        )
-
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [button("5 мин", 5), button("10 мин", 10), button("30 мин", 30)],
-            [button("60 мин", 60), button("Без напоминания", 0)],
+            [
+                InlineKeyboardButton(
+                    text=label,
+                    callback_data=f"task:setkind:{target}:{task_id}:{view}",
+                )
+            ],
             *nav_rows(back=f"task:edit:{task_id}:{view}"),
         ]
     )
+
+
+def reminder_kb(task_id: int, view: str, is_event: bool = False) -> InlineKeyboardMarkup:
+    options = EVENT_REMINDERS if is_event else TASK_REMINDERS
+    active = [
+        InlineKeyboardButton(
+            text=_reminder_label(minutes),
+            callback_data=f"task:remind:{task_id}:{view}:{minutes}",
+        )
+        for minutes in options[:-1]
+    ]
+    rows = [active[index : index + 3] for index in range(0, len(active), 3)]
+    rows.append(
+        [
+            InlineKeyboardButton(
+                text=_reminder_label(0),
+                callback_data=f"task:remind:{task_id}:{view}:0",
+            )
+        ]
+    )
+    rows.extend(nav_rows(back=f"task:edit:{task_id}:{view}"))
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def draft_kb() -> InlineKeyboardMarkup:
@@ -185,38 +266,61 @@ def draft_kb() -> InlineKeyboardMarkup:
     )
 
 
-def draft_edit_kb() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(text="Название", callback_data="draft:field:title"),
-                InlineKeyboardButton(text="Дата", callback_data="draft:field:date"),
-            ],
-            [
-                InlineKeyboardButton(text="Время", callback_data="draft:field:time"),
-                InlineKeyboardButton(text="Заметки", callback_data="draft:field:notes"),
-            ],
-            [InlineKeyboardButton(text="Напоминание", callback_data="draft:field:reminder")],
-            [InlineKeyboardButton(text="⬅️ Назад", callback_data="draft:back")],
+def draft_edit_kb(is_event: bool = False) -> InlineKeyboardMarkup:
+    rows = [
+        [
+            InlineKeyboardButton(text="Название", callback_data="draft:field:title"),
+            InlineKeyboardButton(text="Категория", callback_data="draft:field:category"),
+        ],
+        [
+            InlineKeyboardButton(text="Дата", callback_data="draft:field:date"),
+            InlineKeyboardButton(text="Время", callback_data="draft:field:time"),
+        ],
+    ]
+    if is_event:
+        rows.append(
+            [InlineKeyboardButton(text="Конец", callback_data="draft:field:end")]
+        )
+    rows.append(
+        [
+            InlineKeyboardButton(text="Напоминание", callback_data="draft:field:reminder"),
+            InlineKeyboardButton(text="Заметки", callback_data="draft:field:notes"),
         ]
     )
-
-
-def draft_reminder_kb() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(text="5 мин", callback_data="draft:remind:5"),
-                InlineKeyboardButton(text="10 мин", callback_data="draft:remind:10"),
-                InlineKeyboardButton(text="30 мин", callback_data="draft:remind:30"),
-            ],
-            [
-                InlineKeyboardButton(text="60 мин", callback_data="draft:remind:60"),
-                InlineKeyboardButton(text="Без напоминания", callback_data="draft:remind:0"),
-            ],
-            [InlineKeyboardButton(text="⬅️ Назад", callback_data="draft:edit")],
+    rows.append(
+        [
+            InlineKeyboardButton(
+                text="Тип: мероприятие/задача",
+                callback_data="draft:kind",
+            )
         ]
     )
+    rows.append(
+        [InlineKeyboardButton(text="⬅️ Назад", callback_data="draft:back")]
+    )
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def draft_reminder_kb(is_event: bool = False) -> InlineKeyboardMarkup:
+    options = EVENT_REMINDERS if is_event else TASK_REMINDERS
+    active = [
+        InlineKeyboardButton(
+            text=_reminder_label(minutes),
+            callback_data=f"draft:remind:{minutes}",
+        )
+        for minutes in options[:-1]
+    ]
+    rows = [active[index : index + 3] for index in range(0, len(active), 3)]
+    rows.append(
+        [
+            InlineKeyboardButton(
+                text=_reminder_label(0),
+                callback_data="draft:remind:0",
+            )
+        ]
+    )
+    rows.append([InlineKeyboardButton(text="⬅️ Назад", callback_data="draft:edit")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def confirm_delete_kb(task_id: int, view: str) -> InlineKeyboardMarkup:

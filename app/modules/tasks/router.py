@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import html
 import logging
-from datetime import date, time, timedelta
+from datetime import date, datetime, time, timedelta
 from io import BytesIO
 
 from aiogram import F, Router
@@ -29,20 +29,25 @@ from .keyboards import (
     draft_kb,
     draft_reminder_kb,
     edit_kb,
+    kind_kb,
     reminder_kb,
     reschedule_kb,
     task_card_kb,
     task_list_kb,
     tasks_menu_kb,
 )
-from .models import TaskDraft
-from .parsing import parse_date_text, parse_time_text
+from .models import KIND_EVENT, KIND_TASK, TaskDraft
+from .parsing import (
+    normalize_category,
+    parse_date_text,
+    parse_time_text,
+)
 
 log = logging.getLogger(__name__)
 router = Router(name="tasks")
 
 MENU_TEXTS = {"📋 Задачи", "✅ Задачи"}
-VIEWS = {"inbox", "today", "week", "done"}
+VIEWS = {"inbox", "today", "week", "done", "past"}
 
 
 class TaskStates(StatesGroup):
@@ -56,8 +61,12 @@ def _payload(draft: TaskDraft) -> dict:
         "title": draft.title,
         "date": draft.due_date.isoformat() if draft.due_date else None,
         "time": draft.due_time.strftime("%H:%M") if draft.due_time else None,
+        "end_date": draft.end_date.isoformat() if draft.end_date else None,
+        "end_time": draft.end_time.strftime("%H:%M") if draft.end_time else None,
         "notes": draft.notes,
         "remind_before": draft.remind_before,
+        "kind": draft.kind,
+        "category": draft.category,
     }
 
 
@@ -74,13 +83,32 @@ def _from_payload(data: dict) -> TaskDraft:
             due_time = time.fromisoformat(str(data["time"]))
         except ValueError:
             pass
+    end_date = None
+    if data.get("end_date"):
+        try:
+            end_date = date.fromisoformat(str(data["end_date"]))
+        except ValueError:
+            pass
+    end_time = None
+    if data.get("end_time"):
+        try:
+            end_time = time.fromisoformat(str(data["end_time"]))
+        except ValueError:
+            pass
     remind_before = data.get("remind_before")
+    kind = str(data.get("kind") or KIND_TASK)
+    if kind not in {KIND_TASK, KIND_EVENT}:
+        kind = KIND_TASK
     return TaskDraft(
         title=str(data.get("title") or "Задача"),
         due_date=due_date,
         due_time=due_time,
         notes=str(data.get("notes") or ""),
         remind_before=int(remind_before) if isinstance(remind_before, int) else 10,
+        kind=kind,
+        category=str(data.get("category") or ""),
+        end_date=end_date,
+        end_time=end_time,
     )
 
 
@@ -107,12 +135,38 @@ def _error(exc: Exception) -> str:
     return html.escape(str(exc))
 
 
+def _as_event(draft: TaskDraft) -> TaskDraft:
+    if draft.due_date is None:
+        draft.due_date = clock.today()
+    if draft.due_time is None:
+        draft.due_time = time(9, 0)
+    start = datetime.combine(draft.due_date, draft.due_time)
+    end = datetime.combine(
+        draft.end_date or draft.due_date,
+        draft.end_time or draft.due_time,
+    )
+    if end <= start:
+        end = start + timedelta(hours=1)
+    draft.kind = KIND_EVENT
+    draft.end_date = end.date()
+    draft.end_time = end.time()
+    return draft
+
+
+def _as_task(draft: TaskDraft) -> TaskDraft:
+    draft.kind = KIND_TASK
+    draft.end_date = None
+    draft.end_time = None
+    return draft
+
+
 async def _show_menu(event: Message | CallbackQuery) -> None:
     await render(
         event,
         "📋 <b>Задачи</b>\n\n"
         "Голосом или текстом добавь задачу. "
-        "Без даты она попадёт во «Входящие».",
+        "Если назвать период — «завтра с 10 до 12 ярмарка» — "
+        "получится мероприятие в календаре.",
         tasks_menu_kb(),
     )
 
@@ -124,6 +178,8 @@ async def _load_view(user_id: int, view: str):
         return await service.list_upcoming(user_id)
     if view == "done":
         return await service.list_done(user_id)
+    if view == "past":
+        return await service.list_past(user_id)
     return await service.list_today(user_id)
 
 
@@ -134,6 +190,8 @@ def _view_title(view: str) -> tuple[str, str]:
         return "Ближайшие 7 дней", "На неделю задач нет."
     if view == "done":
         return "Выполненные", "Выполненных задач нет."
+    if view == "past":
+        return "Прошедшие мероприятия", "Прошедших мероприятий нет."
     return format_day_title(clock.today()), "На сегодня задач нет."
 
 
@@ -144,7 +202,7 @@ async def _show_view(event: Message | CallbackQuery, user_id: int, view: str) ->
     except google_tasks.GoogleTasksError as exc:
         await render(
             event,
-            f"Не удалось синхронизировать Google Tasks: {_error(exc)}",
+            f"Не удалось синхронизировать задачи: {_error(exc)}",
             back_to_tasks_kb(view),
         )
         return
@@ -171,7 +229,7 @@ async def _show_card(
     await render(
         event,
         format_task_card(task),
-        task_card_kb(task.id, view, task.is_done),
+        task_card_kb(task.id, view, task.is_done, task.is_event),
     )
 
 
@@ -190,9 +248,11 @@ async def cmd_tasks_add(message: Message, state: FSMContext) -> None:
     await state.clear()
     await state.set_state(TaskStates.waiting_text)
     await message.answer(
-        "➕ <b>Новая задача</b>\n\n"
+        "➕ <b>Новая запись</b>\n\n"
         "Напиши текстом или отправь голосовое, например:\n"
-        "<code>завтра в 15:00 созвон с врачом</code>",
+        "<code>завтра в 15:00 созвон с врачом</code>\n"
+        "А с периодом получится мероприятие:\n"
+        "<code>в субботу с 10 до 12 ярмарка вакансий, работа</code>",
         reply_markup=main_menu_reply_kb(),
     )
 
@@ -256,9 +316,11 @@ async def cb_tasks_add(callback: CallbackQuery, state: FSMContext) -> None:
     await state.set_state(TaskStates.waiting_text)
     await render(
         callback,
-        "➕ <b>Новая задача</b>\n\n"
+        "➕ <b>Новая запись</b>\n\n"
         "Напиши текстом или отправь голосовое, например:\n"
-        "<code>завтра в 15:00 созвон с врачом</code>",
+        "<code>завтра в 15:00 созвон с врачом</code>\n"
+        "А с периодом получится мероприятие:\n"
+        "<code>в субботу с 10 до 12 ярмарка вакансий, работа</code>",
         None,
     )
 
@@ -358,10 +420,15 @@ async def cb_draft_save(callback: CallbackQuery, state: FSMContext) -> None:
     await callback.answer("Сохранено")
     await state.clear()
     view = "today" if task.due_date else "inbox"
+    where = (
+        "✅ Сохранено в Google Calendar."
+        if task.is_event
+        else "✅ Сохранено в Google Tasks."
+    )
     await render(
         callback,
-        format_task_card(task) + "\n\n✅ Сохранено в Google Tasks.",
-        task_card_kb(task.id, view, task.is_done),
+        format_task_card(task) + f"\n\n{where}",
+        task_card_kb(task.id, view, task.is_done, task.is_event),
     )
 
 
@@ -369,11 +436,30 @@ async def cb_draft_save(callback: CallbackQuery, state: FSMContext) -> None:
 async def cb_draft_edit(callback: CallbackQuery, state: FSMContext) -> None:
     if not await _allowed(callback):
         return
-    if await _load_draft(state) is None:
+    draft = await _load_draft(state)
+    if draft is None:
         await callback.answer("Черновик потерялся", show_alert=True)
         return
     await callback.answer()
-    await render(callback, "Что изменить?", draft_edit_kb())
+    await render(callback, "Что изменить?", draft_edit_kb(draft.is_event))
+
+
+@router.callback_query(F.data == "draft:kind")
+async def cb_draft_kind(callback: CallbackQuery, state: FSMContext) -> None:
+    if not await _allowed(callback):
+        return
+    draft = await _load_draft(state)
+    if draft is None:
+        await callback.answer("Черновик потерялся", show_alert=True)
+        return
+    if draft.is_event:
+        _as_task(draft)
+        await callback.answer("Теперь задача")
+    else:
+        _as_event(draft)
+        await callback.answer("Теперь мероприятие")
+    await _save_draft(state, draft)
+    await render(callback, format_draft(draft), draft_kb())
 
 
 @router.callback_query(F.data == "draft:back")
@@ -402,19 +488,29 @@ async def cb_draft_field(callback: CallbackQuery, state: FSMContext) -> None:
     if not await _allowed(callback):
         return
     field = callback.data.split(":")[2]
-    if field not in {"title", "date", "time", "notes", "reminder"}:
+    if field not in {"title", "date", "time", "end", "notes", "category", "reminder"}:
         return
-    if await _load_draft(state) is None:
+    draft = await _load_draft(state)
+    if draft is None:
         await callback.answer("Черновик потерялся", show_alert=True)
         return
     if field == "reminder":
         await callback.answer()
-        await render(callback, "⏰ За сколько напомнить?", draft_reminder_kb())
+        await render(
+            callback,
+            "⏰ За сколько напомнить?",
+            draft_reminder_kb(draft.is_event),
+        )
         return
     await callback.answer()
     await state.set_state(TaskStates.edit_field)
     await state.update_data(mode="draft", field=field)
-    await render(callback, _edit_prompt(field), None)
+    prompt = (
+        await _category_prompt(callback.from_user.id)
+        if field == "category"
+        else _edit_prompt(field)
+    )
+    await render(callback, prompt, None)
 
 
 @router.callback_query(F.data.startswith("draft:remind:"))
@@ -510,9 +606,14 @@ async def cb_task_resched(callback: CallbackQuery, state: FSMContext) -> None:
         except ValueError:
             return
         view = parts[3] if parts[3] in VIEWS else "today"
+        task = await service.get_task(task_id, callback.from_user.id)
         await callback.answer()
         await state.clear()
-        await render(callback, "📅 Когда?", reschedule_kb(task_id, view))
+        await render(
+            callback,
+            "📅 Когда?",
+            reschedule_kb(task_id, view, task.is_event if task else False),
+        )
         return
     if len(parts) != 5:
         return
@@ -565,12 +666,15 @@ async def _apply_reschedule(
     elif option == "plus7":
         new_date = (task.due_date or today) + timedelta(days=7)
     elif option == "clear":
+        if task.is_event:
+            await callback.answer("У мероприятия должна быть дата", show_alert=True)
+            return
         try:
             await service.unschedule_task(task_id, callback.from_user.id)
         except google_tasks.GoogleTasksError as exc:
             await callback.answer(str(exc), show_alert=True)
             return
-        await callback.answer("Убрано из календаря")
+        await callback.answer("Дата убрана")
         await _show_view(callback, callback.from_user.id, view)
         return
     else:
@@ -609,7 +713,39 @@ async def cb_task_edit(callback: CallbackQuery, state: FSMContext) -> None:
         return
     await callback.answer()
     await state.clear()
-    await render(callback, "Что изменить?", edit_kb(task_id, view))
+    await render(callback, "Что изменить?", edit_kb(task_id, view, task.is_event))
+
+
+@router.callback_query(F.data.startswith("task:setkind:"))
+async def cb_task_setkind(callback: CallbackQuery, state: FSMContext) -> None:
+    if not await _allowed(callback):
+        return
+    parts = callback.data.split(":")
+    if len(parts) != 5:
+        return
+    target, task_id_text, view_text = parts[2], parts[3], parts[4]
+    if target not in {KIND_TASK, KIND_EVENT}:
+        return
+    try:
+        task_id = int(task_id_text)
+    except ValueError:
+        return
+    view = view_text if view_text in VIEWS else "today"
+    try:
+        task = await service.edit_kind(task_id, callback.from_user.id, target)
+    except google_tasks.GoogleTasksError as exc:
+        await callback.answer(str(exc), show_alert=True)
+        return
+    await callback.answer("Готово")
+    await state.clear()
+    if task is None:
+        await render(callback, "Задача не найдена.", back_to_tasks_kb(view))
+        return
+    await render(
+        callback,
+        format_task_card(task),
+        task_card_kb(task.id, view, task.is_done, task.is_event),
+    )
 
 
 @router.callback_query(F.data.startswith("task:field:"))
@@ -620,16 +756,28 @@ async def cb_task_field(callback: CallbackQuery, state: FSMContext) -> None:
     if len(parts) != 5:
         return
     field, task_id_text, view_text = parts[2], parts[3], parts[4]
-    if field not in {"title", "date", "time", "notes", "reminder"}:
+    if field not in {"title", "date", "time", "end", "notes", "category", "reminder", "kind"}:
         return
     try:
         task_id = int(task_id_text)
     except ValueError:
         return
     view = view_text if view_text in VIEWS else "today"
+    task = await service.get_task(task_id, callback.from_user.id)
+    if task is None:
+        await callback.answer("Задача не найдена", show_alert=True)
+        return
+    if field == "kind":
+        await callback.answer()
+        await render(callback, "Тип записи:", kind_kb(task_id, view, task.is_event))
+        return
     if field == "reminder":
         await callback.answer()
-        await render(callback, "⏰ За сколько напомнить?", reminder_kb(task_id, view))
+        await render(
+            callback,
+            "⏰ За сколько напомнить?",
+            reminder_kb(task_id, view, task.is_event),
+        )
         return
     await callback.answer()
     await state.set_state(TaskStates.edit_field)
@@ -639,7 +787,12 @@ async def cb_task_field(callback: CallbackQuery, state: FSMContext) -> None:
         task_id=task_id,
         view=view,
     )
-    await render(callback, _edit_prompt(field), None)
+    prompt = (
+        await _category_prompt(callback.from_user.id)
+        if field == "category"
+        else _edit_prompt(field)
+    )
+    await render(callback, prompt, None)
 
 
 @router.callback_query(F.data.startswith("task:remind:"))
@@ -677,8 +830,10 @@ async def cb_task_del(callback: CallbackQuery, state: FSMContext) -> None:
     except ValueError:
         return
     view = parts[3] if parts[3] in VIEWS else "today"
+    task = await service.get_task(task_id, callback.from_user.id)
     await callback.answer()
-    await render(callback, "Удалить задачу?", confirm_delete_kb(task_id, view))
+    prompt = "Удалить мероприятие?" if task is not None and task.is_event else "Удалить задачу?"
+    await render(callback, prompt, confirm_delete_kb(task_id, view))
 
 
 @router.callback_query(F.data.startswith("task:del_yes:"))
@@ -728,7 +883,7 @@ async def cb_close_all_yes(callback: CallbackQuery, state: FSMContext) -> None:
         tasks = await service.list_today(callback.from_user.id)
         count = 0
         for task in tasks:
-            if not task.is_done:
+            if not task.is_done and not task.is_event:
                 await service.close_task(task.id, callback.from_user.id)
                 count += 1
     except google_tasks.GoogleTasksError as exc:
@@ -760,7 +915,7 @@ async def cb_move_all_yes(callback: CallbackQuery, state: FSMContext) -> None:
         tasks = await service.list_today(callback.from_user.id)
         count = 0
         for task in tasks:
-            if not task.is_done:
+            if not task.is_done and not task.is_event:
                 await service.move_to_tomorrow(task.id, callback.from_user.id)
                 count += 1
     except google_tasks.GoogleTasksError as exc:
@@ -800,7 +955,7 @@ async def handle_edit_field(message: Message, state: FSMContext) -> None:
     mode = data.get("mode")
     field = data.get("field")
     text = (message.text or "").strip()
-    if field not in {"title", "date", "time", "notes"} or not text:
+    if field not in {"title", "date", "time", "end", "notes", "category"} or not text:
         return
 
     if mode == "draft":
@@ -838,12 +993,38 @@ async def handle_edit_field(message: Message, state: FSMContext) -> None:
         elif field == "notes":
             notes = "" if text == "-" else text
             task = await service.edit_notes(task_id, message.from_user.id, notes)
+        elif field == "category":
+            category = normalize_category("" if text == "-" else text)
+            task = await service.edit_category(
+                task_id, message.from_user.id, category
+            )
+        elif field == "end":
+            if not task.is_event:
+                await message.answer("Конец задаётся только у мероприятия.")
+                return
+            end_date = task.end_date or task.due_date
+            end_time = task.end_time or task.due_time
+            if text.lower() not in {"-", "без конца"}:
+                end_date = parse_date_text(text) or end_date
+                end_time = parse_time_text(text) or end_time
+            if end_date is None:
+                await message.answer("Не понял дату конца. Напиши, например, 12.12 18:00.")
+                return
+            task = await service.edit_end(
+                task_id,
+                message.from_user.id,
+                end_date,
+                end_time,
+            )
         elif field == "date":
             ok, new_date = _parse_date_input(text)
             if not ok:
                 await message.answer("Не понял дату. Напиши: сегодня, завтра, 20.12 или «без даты».")
                 return
             if new_date is None:
+                if task.is_event:
+                    await message.answer("У мероприятия должна быть дата. Удалить можно кнопкой.")
+                    return
                 task = await service.unschedule_task(task_id, message.from_user.id)
             else:
                 task = await service.edit_due(
@@ -876,7 +1057,7 @@ async def handle_edit_field(message: Message, state: FSMContext) -> None:
         return
     await message.answer(
         format_task_card(task),
-        reply_markup=task_card_kb(task.id, view, task.is_done),
+        reply_markup=task_card_kb(task.id, view, task.is_done, task.is_event),
     )
 
 
@@ -913,6 +1094,8 @@ def _update_draft(draft: TaskDraft, field: str, text: str) -> TaskDraft | None:
         draft.title = title
     elif field == "notes":
         draft.notes = "" if text == "-" else text
+    elif field == "category":
+        draft.category = normalize_category("" if text == "-" else text)
     elif field == "date":
         ok, new_date = _parse_date_input(text)
         if not ok:
@@ -920,6 +1103,14 @@ def _update_draft(draft: TaskDraft, field: str, text: str) -> TaskDraft | None:
         draft.due_date = new_date
         if new_date is None:
             draft.due_time = None
+        if draft.is_event:
+            if new_date is None:
+                _as_task(draft)
+            elif draft.end_date is None or draft.end_date < new_date:
+                start = datetime.combine(new_date, draft.due_time or time(9, 0))
+                end = start + timedelta(hours=1)
+                draft.end_date = end.date()
+                draft.end_time = end.time()
     elif field == "time":
         if text.lower() in {"нет", "-", "без времени"}:
             draft.due_time = None
@@ -928,6 +1119,18 @@ def _update_draft(draft: TaskDraft, field: str, text: str) -> TaskDraft | None:
             if new_time is None:
                 return None
             draft.due_time = new_time
+    elif field == "end":
+        if not draft.is_event:
+            return None
+        end_date = draft.end_date or draft.due_date
+        end_time = draft.end_time or draft.due_time
+        if text.lower() not in {"-", "без конца"}:
+            end_date = parse_date_text(text) or end_date
+            end_time = parse_time_text(text) or end_time
+        if end_date is None:
+            return None
+        draft.end_date = end_date
+        draft.end_time = end_time or time(9, 0)
     return draft
 
 
@@ -942,8 +1145,23 @@ def _parse_date_input(value: str) -> tuple[bool, date | None]:
 def _edit_prompt(field: str) -> str:
     if field == "title":
         return "✏️ Введи новое название:"
+    if field == "category":
+        return "🏷 Введи категорию: работа, дом, здоровье… или «-», чтобы убрать"
     if field == "date":
         return "📅 Введи дату: сегодня, завтра, 20.12 или «без даты»"
     if field == "time":
         return "🕒 Введи время: 15:00 или «без времени»"
+    if field == "end":
+        return "🏁 Введи конец: 12.12 18:00 или 18:00"
     return "📝 Введи заметки: текст или «-», чтобы очистить"
+
+
+async def _category_prompt(user_id: int) -> str:
+    try:
+        categories = await service.categories(user_id)
+    except Exception:
+        categories = []
+    base = "🏷 Введи категорию"
+    if categories:
+        base += ": " + ", ".join(categories[:8])
+    return base + ". Или «-», чтобы убрать."
