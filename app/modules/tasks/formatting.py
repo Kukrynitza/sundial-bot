@@ -187,6 +187,24 @@ def format_reminder(task: Task) -> str:
     return "\n".join(lines)
 
 
+def split_text(text: str, limit: int = 4000) -> list[str]:
+    rest = (text or "").strip()
+    if not rest:
+        return []
+    chunks: list[str] = []
+    while len(rest) > limit:
+        cut = rest.rfind("\n", 0, limit)
+        if cut < limit // 2:
+            cut = rest.rfind(" ", 0, limit)
+        if cut < limit // 2:
+            cut = limit
+        chunks.append(rest[:cut].strip())
+        rest = rest[cut:].strip()
+    if rest:
+        chunks.append(rest)
+    return chunks
+
+
 def task_button_label(task: Task, limit: int = 36) -> str:
     if task.due_date is None:
         label = task.title

@@ -11,7 +11,8 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, Message
 
-from app.core import clock
+from app.core import clock, topics
+from app.core.config import settings
 from app.core.owner import is_owner
 from app.core.ui import main_menu_reply_kb, render
 
@@ -20,6 +21,7 @@ from .formatting import (
     format_draft,
     format_task_card,
     format_task_list,
+    split_text,
 )
 from .keyboards import (
     back_to_tasks_kb,
@@ -119,6 +121,8 @@ async def _allowed(event: Message | CallbackQuery) -> bool:
 async def _save_draft(state: FSMContext, draft: TaskDraft) -> None:
     if draft.due_time is not None and draft.due_date is None:
         draft.due_date = clock.today()
+    if not draft.is_event and draft.due_time is None:
+        draft.remind_before = 0
     await state.set_state(None)
     await state.update_data(draft=_payload(draft))
 
@@ -150,6 +154,8 @@ def _as_event(draft: TaskDraft) -> TaskDraft:
     draft.kind = KIND_EVENT
     draft.end_date = end.date()
     draft.end_time = end.time()
+    if draft.remind_before == 0:
+        draft.remind_before = 60
     return draft
 
 
@@ -347,6 +353,17 @@ async def cb_tasks_view(callback: CallbackQuery, state: FSMContext) -> None:
 async def handle_voice(message: Message, state: FSMContext) -> None:
     if not await _allowed(message) or message.voice is None or message.bot is None:
         return
+
+    if message.chat.type != "private":
+        if not topics.enabled() or message.chat.id != settings.group_chat_id:
+            return
+        kind = topics.classify(message.message_thread_id)
+        if kind == topics.TRANSPORT:
+            return
+        if kind == topics.GENERAL:
+            await _transcribe(message)
+            return
+
     await state.clear()
     status = await message.answer("🎤 Распознаю задачу…")
     try:
@@ -369,6 +386,39 @@ async def handle_voice(message: Message, state: FSMContext) -> None:
 
     await _save_draft(state, draft)
     await status.edit_text(format_draft(draft), reply_markup=draft_kb())
+
+
+async def _transcribe(message: Message) -> None:
+    if message.voice is None or message.bot is None:
+        return
+    status = await message.answer("🎤 Расшифровываю…")
+    try:
+        buffer = BytesIO()
+        await message.bot.download(message.voice, destination=buffer)
+        text = await ai.transcribe_audio(
+            buffer.getvalue(),
+            message.voice.mime_type or "audio/ogg",
+        )
+    except ai.AiError as exc:
+        await status.edit_text(f"Не смог расшифровать: {_error(exc)}")
+        return
+    except Exception:
+        log.exception("Ошибка расшифровки голосового")
+        await status.edit_text("Не смог скачать голосовое.")
+        return
+
+    chunks = split_text(text)
+    if not chunks:
+        await status.edit_text("Пустая расшифровка.")
+        return
+
+    try:
+        await status.edit_text(chunks[0], parse_mode=None)
+    except Exception:
+        log.exception("Не удалось показать расшифровку")
+        return
+    for chunk in chunks[1:]:
+        await message.answer(chunk, parse_mode=None)
 
 
 @router.message(TaskStates.waiting_text, F.text, ~F.text.startswith("/"))
@@ -441,7 +491,9 @@ async def cb_draft_edit(callback: CallbackQuery, state: FSMContext) -> None:
         await callback.answer("Черновик потерялся", show_alert=True)
         return
     await callback.answer()
-    await render(callback, "Что изменить?", draft_edit_kb(draft.is_event))
+    await render(callback, "Что изменить?", draft_edit_kb(
+        draft.is_event, draft.due_time is not None
+    ))
 
 
 @router.callback_query(F.data == "draft:kind")
@@ -511,7 +563,7 @@ async def cb_draft_field(callback: CallbackQuery, state: FSMContext) -> None:
     prompt = (
         await _category_prompt(callback.from_user.id)
         if field == "category"
-        else _edit_prompt(field, draft.is_event)
+        else _edit_prompt(field, draft.is_event, _current_for(field, draft))
     )
     await render(callback, prompt, None)
 
@@ -716,7 +768,11 @@ async def cb_task_edit(callback: CallbackQuery, state: FSMContext) -> None:
         return
     await callback.answer()
     await state.clear()
-    await render(callback, "Что изменить?", edit_kb(task_id, view, task.is_event))
+    await render(
+        callback,
+        "Что изменить?",
+        edit_kb(task_id, view, task.is_event, task.due_time is not None),
+    )
 
 
 @router.callback_query(F.data.startswith("task:setkind:"))
@@ -796,7 +852,7 @@ async def cb_task_field(callback: CallbackQuery, state: FSMContext) -> None:
     prompt = (
         await _category_prompt(callback.from_user.id)
         if field == "category"
-        else _edit_prompt(field, task.is_event)
+        else _edit_prompt(field, task.is_event, _current_for(field, task))
     )
     await render(callback, prompt, None)
 
@@ -1135,6 +1191,8 @@ def _update_draft(draft: TaskDraft, field: str, text: str) -> TaskDraft | None:
         draft.due_date = new_date
         if new_date is None:
             draft.due_time = None
+            if not draft.is_event:
+                draft.remind_before = 0
         if draft.is_event:
             if new_date is None:
                 _as_task(draft)
@@ -1144,6 +1202,7 @@ def _update_draft(draft: TaskDraft, field: str, text: str) -> TaskDraft | None:
                 draft.end_date = end.date()
                 draft.end_time = end.time()
     elif field == "time":
+        had_time = draft.due_time is not None
         if draft.is_event:
             time_range = parse_time_range(text)
             if time_range is not None:
@@ -1158,6 +1217,7 @@ def _update_draft(draft: TaskDraft, field: str, text: str) -> TaskDraft | None:
             if draft.is_event:
                 return None
             draft.due_time = None
+            draft.remind_before = 0
         else:
             new_time = parse_time_text(text)
             if new_time is None:
@@ -1173,6 +1233,8 @@ def _update_draft(draft: TaskDraft, field: str, text: str) -> TaskDraft | None:
                 draft.end_time = end.time()
             else:
                 draft.due_time = new_time
+                if not had_time and draft.remind_before == 0:
+                    draft.remind_before = 10
     elif field == "end":
         if not draft.is_event:
             return None
@@ -1216,7 +1278,19 @@ def _parse_date_input(value: str) -> tuple[bool, date | None]:
     return (parsed is not None), parsed
 
 
-def _edit_prompt(field: str, is_event: bool = False) -> str:
+def _current_for(field: str, item) -> str:
+    if field == "time":
+        if item.due_time is None:
+            return "не задано"
+        if getattr(item, "is_event", False) and item.end_time:
+            return f"{item.due_time:%H:%M}–{item.end_time:%H:%M}"
+        return f"{item.due_time:%H:%M}"
+    if field == "end":
+        return f"{item.end_time:%H:%M}" if item.end_time else "не задано"
+    return ""
+
+
+def _edit_prompt(field: str, is_event: bool = False, current: str = "") -> str:
     if field == "title":
         return "✏️ Введи новое название:"
     if field == "category":
@@ -1225,10 +1299,13 @@ def _edit_prompt(field: str, is_event: bool = False) -> str:
         return "📅 Введи дату: сегодня, завтра, 20.12 или «без даты»"
     if field == "time":
         if is_event:
-            return "🕒 Начало и конец: 10:00–12:00 или только начало — 10:00"
+            return (
+                f"🕒 Сейчас {current}. Введи начало (14:00) "
+                "или интервал (14:00–16:00)."
+            )
         return "🕒 Введи время: 15:00 или «без времени»"
     if field == "end":
-        return "🏁 Введи конец: 18:00 или 12.12 18:00"
+        return f"🏁 Сейчас конец {current}. Введи новый: 18:00 или 12.12 18:00."
     return "📝 Введи заметки: текст или «-», чтобы очистить"
 
 

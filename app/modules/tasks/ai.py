@@ -72,17 +72,17 @@ def _extract_json(text: str) -> dict:
     return data
 
 
-async def _request(parts: list[dict]) -> TaskDraft:
+async def _generate(parts: list[dict], *, json_mode: bool) -> str:
     if not settings.gemini_api_key:
         raise AiError("Gemini не настроен: добавь GEMINI_API_KEY")
 
     url = f"{API_BASE}/{settings.gemini_model}:generateContent"
+    generation: dict = {"temperature": 0.2 if json_mode else 0.0}
+    if json_mode:
+        generation["responseMimeType"] = "application/json"
     payload = {
         "contents": [{"role": "user", "parts": parts}],
-        "generationConfig": {
-            "responseMimeType": "application/json",
-            "temperature": 0.2,
-        },
+        "generationConfig": generation,
     }
     headers = {
         "x-goog-api-key": settings.gemini_api_key,
@@ -112,9 +112,13 @@ async def _request(parts: list[dict]) -> TaskDraft:
         for part in parts_out
         if isinstance(part, dict) and part.get("text")
     )
-    if not text:
+    if not text.strip():
         raise AiError("Gemini вернул пустой ответ")
+    return text
 
+
+async def _request(parts: list[dict]) -> TaskDraft:
+    text = await _generate(parts, json_mode=True)
     parsed = _extract_json(text)
     draft = draft_from_json(parsed)
     if not draft.title:
@@ -144,3 +148,32 @@ async def extract_from_audio(audio: bytes, mime_type: str = "audio/ogg") -> Task
             },
         ]
     )
+
+
+TRANSCRIBE_PROMPT = (
+    "Расшифруй голосовое сообщение дословно на языке оригинала. "
+    "Сохрани пунктуацию, числа и имена. Верни только текст расшифровки, "
+    "без комментариев, заголовков и кавычек."
+)
+
+
+async def transcribe_audio(
+    audio: bytes,
+    mime_type: str = "audio/ogg",
+) -> str:
+    if not audio:
+        raise AiError("Пустое аудио")
+    encoded = base64.b64encode(audio).decode("ascii")
+    text = await _generate(
+        [
+            {"text": TRANSCRIBE_PROMPT},
+            {
+                "inline_data": {
+                    "mime_type": mime_type,
+                    "data": encoded,
+                }
+            },
+        ],
+        json_mode=False,
+    )
+    return text.strip()

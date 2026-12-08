@@ -15,6 +15,8 @@ from aiogram.types import (
     Message,
 )
 
+from app.core import topics
+from app.core.config import settings
 from app.core.owner import is_owner
 from app.core.ui import back_to_menu_kb, main_menu_reply_kb, nav_rows, render
 
@@ -312,7 +314,10 @@ async def handle_text(message: Message) -> None:
     if not await is_owner(message.from_user.id):
         return
     if message.chat.type != "private":
-        return
+        if not topics.enabled() or message.chat.id != settings.group_chat_id:
+            return
+        if topics.classify(message.message_thread_id) != topics.TRANSPORT:
+            return
 
     query = parse_query(message.text)
     if query is None:

@@ -27,6 +27,19 @@ def enabled() -> bool:
     return settings.group_chat_id is not None
 
 
+def ready() -> bool:
+    return bool(_threads.get(TRANSPORT)) and bool(_threads.get(CALENDAR))
+
+
+def classify(thread_id: int | None) -> str:
+    if thread_id is not None:
+        if _threads.get(TRANSPORT) == thread_id:
+            return TRANSPORT
+        if _threads.get(CALENDAR) == thread_id:
+            return CALENDAR
+    return GENERAL
+
+
 def thread_id(kind: str) -> int | None:
     return _threads.get(kind)
 
@@ -80,12 +93,14 @@ async def setup(bot: Bot) -> None:
 async def send(bot: Bot, kind: str, text: str, **kwargs) -> None:
     """Отправляет в тему группы, иначе в личку владельцу."""
     chat_id = settings.group_chat_id
-    if chat_id is not None:
+    thread = _threads.get(kind)
+    target = chat_id is not None and (kind == GENERAL or thread is not None)
+    if target:
         try:
             await bot.send_message(
                 chat_id,
                 text,
-                message_thread_id=_threads.get(kind),
+                message_thread_id=thread,
                 **kwargs,
             )
             return

@@ -197,7 +197,12 @@ def reschedule_kb(task_id: int, view: str, is_event: bool = False) -> InlineKeyb
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def edit_kb(task_id: int, view: str, is_event: bool = False) -> InlineKeyboardMarkup:
+def edit_kb(
+    task_id: int,
+    view: str,
+    is_event: bool = False,
+    has_time: bool = True,
+) -> InlineKeyboardMarkup:
     def button(label: str, field: str) -> InlineKeyboardButton:
         return InlineKeyboardButton(
             text=label,
@@ -210,7 +215,11 @@ def edit_kb(task_id: int, view: str, is_event: bool = False) -> InlineKeyboardMa
     ]
     if is_event:
         rows.append([button("Конец", "end")])
-    rows.append([button("Напоминание", "reminder"), button("Заметки", "notes")])
+    bottom: list[InlineKeyboardButton] = []
+    if is_event or has_time:
+        bottom.append(button("Напоминание", "reminder"))
+    bottom.append(button("Заметки", "notes"))
+    rows.append(bottom)
     rows.append([button("Тип: мероприятие/задача", "kind")])
     rows.extend(nav_rows(back=f"task:card:{task_id}:{view}"))
     return InlineKeyboardMarkup(inline_keyboard=rows)
@@ -266,7 +275,7 @@ def draft_kb() -> InlineKeyboardMarkup:
     )
 
 
-def draft_edit_kb(is_event: bool = False) -> InlineKeyboardMarkup:
+def draft_edit_kb(is_event: bool = False, has_time: bool = True) -> InlineKeyboardMarkup:
     rows = [
         [
             InlineKeyboardButton(text="Название", callback_data="draft:field:title"),
@@ -284,12 +293,13 @@ def draft_edit_kb(is_event: bool = False) -> InlineKeyboardMarkup:
         rows.append(
             [InlineKeyboardButton(text="Конец", callback_data="draft:field:end")]
         )
-    rows.append(
-        [
-            InlineKeyboardButton(text="Напоминание", callback_data="draft:field:reminder"),
-            InlineKeyboardButton(text="Заметки", callback_data="draft:field:notes"),
-        ]
-    )
+    bottom: list[InlineKeyboardButton] = []
+    if is_event or has_time:
+        bottom.append(
+            InlineKeyboardButton(text="Напоминание", callback_data="draft:field:reminder")
+        )
+    bottom.append(InlineKeyboardButton(text="Заметки", callback_data="draft:field:notes"))
+    rows.append(bottom)
     rows.append(
         [
             InlineKeyboardButton(

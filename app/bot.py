@@ -12,6 +12,7 @@ from app.core.commands import collect_commands
 from app.core.config import settings
 from app.core.db import init_core
 from app.core.scheduler import Scheduler
+from app.core.topic_guard import TopicGuardMiddleware
 from app.core.ui import build_ui_router
 from app.modules import tasks, transport
 
@@ -36,6 +37,9 @@ async def main() -> None:
         default=DefaultBotProperties(parse_mode=ParseMode.HTML),
     )
     dispatcher = Dispatcher()
+    guard = TopicGuardMiddleware()
+    dispatcher.message.middleware(guard)
+    dispatcher.callback_query.middleware(guard)
     dispatcher.include_router(build_ui_router(MODULES))
     for module in MODULES:
         dispatcher.include_router(module.router)

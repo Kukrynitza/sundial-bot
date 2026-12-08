@@ -126,6 +126,7 @@ async def _create_task(user_id: int, draft: TaskDraft) -> Task:
     if due_time is not None and due_date is None:
         due_date = clock.today()
 
+    remind_before = draft.remind_before if due_time is not None else 0
     title = draft.title.strip() or "Задача"
     remote_id = await google_tasks.create_task(
         remote_title(title, due_time),
@@ -140,7 +141,7 @@ async def _create_task(user_id: int, draft: TaskDraft) -> Task:
             draft.notes,
             due_date,
             due_time,
-            draft.remind_before,
+            remind_before,
             category=draft.category,
         )
     except Exception:
@@ -618,7 +619,14 @@ async def edit_due(
             task.notes,
             due_date,
         )
+    remind_before = task.remind_before
+    if due_time is None:
+        remind_before = 0
+    elif task.due_time is None and remind_before == 0:
+        remind_before = 10
     await storage.set_due(task_id, user_id, due_date, due_time)
+    if remind_before != task.remind_before:
+        await storage.set_remind_before(task_id, user_id, remind_before)
     return await storage.get_task(task_id, user_id)
 
 
@@ -656,7 +664,7 @@ async def edit_kind(task_id: int, user_id: int, kind: str) -> Task | None:
             task.category,
             start,
             end,
-            task.remind_before,
+            task.remind_before or 60,
         )
         if task.remote_id:
             await google_tasks.delete_task(task.remote_id)

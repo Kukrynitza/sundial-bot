@@ -44,6 +44,30 @@ async def test_send_without_group_goes_to_owner(monkeypatch) -> None:
     assert bot.sent == [(42, "привет", {})]
 
 
+def test_classify_maps_threads() -> None:
+    topics._threads[topics.TRANSPORT] = 11
+    topics._threads[topics.CALENDAR] = 12
+    assert topics.classify(11) == topics.TRANSPORT
+    assert topics.classify(12) == topics.CALENDAR
+    assert topics.classify(None) == topics.GENERAL
+    assert topics.classify(99) == topics.GENERAL
+    assert topics.ready()
+
+
+@pytest.mark.asyncio
+async def test_missing_calendar_thread_falls_back_to_owner(monkeypatch) -> None:
+    async def owner() -> int:
+        return 5
+
+    monkeypatch.setattr(topics, "get_owner_id", owner)
+    monkeypatch.setattr(settings, "group_chat_id", -100)
+    topics._threads[topics.TRANSPORT] = 11
+
+    bot = FakeBot()
+    await topics.send(bot, topics.CALENDAR, "задачи")
+    assert bot.sent == [(5, "задачи", {})]
+
+
 @pytest.mark.asyncio
 async def test_send_with_group_uses_topic(monkeypatch) -> None:
     monkeypatch.setattr(settings, "group_chat_id", -100)

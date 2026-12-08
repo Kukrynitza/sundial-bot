@@ -83,7 +83,7 @@ async def run_reminders(bot: Bot) -> None:
         try:
             await topics.send(
                 bot,
-                topics.GENERAL,
+                topics.CALENDAR,
                 format_reminder(task),
                 reply_markup=keyboard,
             )
@@ -126,48 +126,6 @@ async def _morning(bot: Bot, owner: int, today: str) -> None:
         await core_db.set_kv("tasks_morning_sent", today)
         return
 
-    tasks, events = _split(items)
-    if topics.enabled():
-        try:
-            if tasks or inbox:
-                lines = ["☀️ <b>Доброе утро</b>"]
-                if tasks:
-                    lines.append(
-                        format_task_list(
-                            tasks,
-                            title=format_day_title(clock.today()),
-                            empty="На сегодня задач нет.",
-                        )
-                    )
-                else:
-                    lines.append("📋 На сегодня задач нет.")
-                if inbox:
-                    lines.append(f"\n📥 Входящие: <b>{inbox}</b>")
-                await topics.send(
-                    bot,
-                    topics.GENERAL,
-                    "\n".join(lines),
-                    reply_markup=(
-                        task_list_kb(tasks, "today") if tasks else tasks_menu_kb()
-                    ),
-                )
-            if events:
-                await topics.send(
-                    bot,
-                    topics.CALENDAR,
-                    format_task_list(
-                        events,
-                        title="Мероприятия на сегодня",
-                        empty="Мероприятий нет.",
-                    ),
-                    reply_markup=task_list_kb(events, "today"),
-                )
-        except Exception:
-            log.exception("Не удалось отправить утренний дайджест")
-            return
-        await core_db.set_kv("tasks_morning_sent", today)
-        return
-
     lines = ["☀️ <b>Доброе утро</b>"]
     lines.append(
         format_task_list(
@@ -182,8 +140,9 @@ async def _morning(bot: Bot, owner: int, today: str) -> None:
         lines.append(f"\n📥 Входящие: <b>{inbox}</b>")
 
     try:
-        await bot.send_message(
-            owner,
+        await topics.send(
+            bot,
+            topics.CALENDAR,
             "\n".join(lines),
             reply_markup=task_list_kb(items, "today") if items else tasks_menu_kb(),
         )
@@ -206,50 +165,6 @@ async def _evening(bot: Bot, owner: int, today: str) -> None:
         await core_db.set_kv("tasks_evening_sent", today)
         return
 
-    tasks, events = _split(items)
-    if topics.enabled():
-        try:
-            if tasks or inbox:
-                lines = ["🌙 <b>Вечерний разбор</b>"]
-                if tasks:
-                    lines.append(
-                        format_task_list(
-                            tasks,
-                            title=format_day_title(clock.today()),
-                            empty="На сегодня задач нет.",
-                        )
-                    )
-                else:
-                    lines.append("📋 На сегодня всё закрыто.")
-                if inbox:
-                    lines.append(f"\n📥 Входящие: <b>{inbox}</b>")
-                await topics.send(
-                    bot,
-                    topics.GENERAL,
-                    "\n".join(lines),
-                    reply_markup=(
-                        task_list_kb(tasks, "today", with_batch=True)
-                        if tasks
-                        else tasks_menu_kb()
-                    ),
-                )
-            if events:
-                await topics.send(
-                    bot,
-                    topics.CALENDAR,
-                    format_task_list(
-                        events,
-                        title="Мероприятия на сегодня",
-                        empty="Мероприятий нет.",
-                    ),
-                    reply_markup=task_list_kb(events, "today"),
-                )
-        except Exception:
-            log.exception("Не удалось отправить вечерний дайджест")
-            return
-        await core_db.set_kv("tasks_evening_sent", today)
-        return
-
     lines = ["🌙 <b>Вечерний разбор</b>"]
     lines.append(
         format_task_list(
@@ -264,8 +179,9 @@ async def _evening(bot: Bot, owner: int, today: str) -> None:
         lines.append(f"\n📥 Входящие: <b>{inbox}</b>")
 
     try:
-        await bot.send_message(
-            owner,
+        await topics.send(
+            bot,
+            topics.CALENDAR,
             "\n".join(lines),
             reply_markup=(
                 task_list_kb(items, "today", with_batch=True)
@@ -277,9 +193,3 @@ async def _evening(bot: Bot, owner: int, today: str) -> None:
         log.exception("Не удалось отправить вечерний дайджест")
         return
     await core_db.set_kv("tasks_evening_sent", today)
-
-
-def _split(items: list) -> tuple[list, list]:
-    tasks = [item for item in items if not item.is_event]
-    events = [item for item in items if item.is_event]
-    return tasks, events

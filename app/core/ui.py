@@ -142,6 +142,15 @@ def build_ui_router(modules: Sequence[Module]) -> Router:
         if message.from_user.id != owner:
             log.info("Игнорирую /start от %s", message.from_user.id)
             return
+        if message.chat.type in {"group", "supergroup"}:
+            await message.answer(
+                "Я на связи.\n"
+                "В General голосовые расшифровываются в текст.\n"
+                "Транспорт — в теме «Транспорт», задачи и мероприятия — "
+                "в теме «Календарь».\n"
+                "ID группы: /chatid"
+            )
+            return
         await message.answer(
             "Привет! Я Sundial.\n\n"
             "Выбери раздел в меню или напиши запрос, например:\n"
