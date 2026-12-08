@@ -4,13 +4,15 @@ import asyncio
 
 import pytest
 
-from app import storage
+from app.core import db
+from app.modules.transport import storage
 from app.tests.helpers import make_trip
 
 
 @pytest.mark.asyncio
 async def test_search_meta_and_recent_routes(tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr(storage, "DB_PATH", tmp_path / "bot.db")
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "bot.db")
+    await db.init_core()
     await storage.init_db()
 
     trip = make_trip(0)
@@ -44,7 +46,8 @@ async def test_search_meta_and_recent_routes(tmp_path, monkeypatch) -> None:
 
 @pytest.mark.asyncio
 async def test_stop_all_watches(tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr(storage, "DB_PATH", tmp_path / "bot.db")
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "bot.db")
+    await db.init_core()
     await storage.init_db()
 
     first = await storage.add_watch(1, make_trip(0), "2026-12-08")

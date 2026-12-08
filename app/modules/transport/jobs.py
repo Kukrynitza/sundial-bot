@@ -9,13 +9,14 @@ from typing import Any
 from aiogram import Bot
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
+from app.core.config import settings
+from app.core.owner import get_owner_id
+
 from . import storage
 from .adapters.atlasbus import AtlasBusAdapter
 from .adapters.pass_rw import PassRwAdapter
-from .config import settings
 from .formatting import format_trip_notification
 from .models import Trip
-from .owner import get_owner_id
 
 log = logging.getLogger(__name__)
 
@@ -29,24 +30,16 @@ def _is_due(watch: dict[str, Any], now: float) -> bool:
     return now - last_checked >= interval
 
 
-async def scheduler_loop(bot: Bot) -> None:
+async def check_watches(bot: Bot) -> None:
+    """Один проход по наблюдениям. Вызывается планировщиком раз в минуту."""
     atlas = AtlasBusAdapter()
     pass_rw = PassRwAdapter(
         min_interval=3.0,
         proxy=settings.pass_rw_proxy or None,
         use_google_proxy=settings.pass_rw_use_google_proxy,
     )
-    log.info("Планировщик наблюдений запущен")
-
     try:
-        while True:
-            try:
-                await _tick(bot, atlas, pass_rw)
-            except asyncio.CancelledError:
-                raise
-            except Exception:
-                log.exception("Ошибка в планировщике")
-            await asyncio.sleep(60)
+        await _tick(bot, atlas, pass_rw)
     finally:
         await asyncio.gather(
             atlas.aclose(),

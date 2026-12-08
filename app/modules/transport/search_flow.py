@@ -6,11 +6,13 @@ import secrets
 from datetime import date, timedelta
 
 from aiogram import F, Router
-from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, Message
+
+from app.core.owner import is_owner
+from app.core.ui import REPLY_MENU_TEXTS, render
 
 from . import storage
 from .adapters.atlasbus import search_url as atlas_search_url
@@ -25,7 +27,6 @@ from .keyboards import (
     transfer_results_kb,
     transport_kb,
 )
-from .owner import is_owner
 from .search import search_all
 from .transfers import search_one_transfer
 
@@ -33,7 +34,7 @@ log = logging.getLogger(__name__)
 router = Router()
 
 MAX_DAYS = 90
-MENU_TEXTS = {"🔎 Поиск", "🔔 Наблюдения", "❓ Помощь"}
+MENU_TEXTS = REPLY_MENU_TEXTS
 
 
 class SearchStates(StatesGroup):
@@ -48,38 +49,16 @@ async def _allowed(event: Message | CallbackQuery) -> bool:
 async def start_search_flow(
     event: Message | CallbackQuery,
     state: FSMContext,
+    mode: str | None = None,
 ) -> None:
     """Публичная точка входа для reply-кнопки «🔎 Поиск»."""
     if not await _allowed(event):
         return
-    await _start_search(event, state)
+    await _start_search(event, state, mode)
 
 
 async def _render(event: Message | CallbackQuery, text: str, keyboard=None) -> None:
-    if isinstance(event, CallbackQuery):
-        if event.message is None:
-            return
-        try:
-            await event.message.edit_text(
-                text,
-                reply_markup=keyboard,
-                disable_web_page_preview=True,
-            )
-            return
-        except TelegramBadRequest as exc:
-            if "message is not modified" in str(exc):
-                return
-        await event.message.answer(
-            text,
-            reply_markup=keyboard,
-            disable_web_page_preview=True,
-        )
-    else:
-        await event.answer(
-            text,
-            reply_markup=keyboard,
-            disable_web_page_preview=True,
-        )
+    return await render(event, text, keyboard)
 
 
 def _esc(value: object) -> str:
@@ -105,8 +84,14 @@ def _transport_prompt(data: dict) -> str:
     )
 
 
-async def _start_search(event: Message | CallbackQuery, state: FSMContext) -> None:
+async def _start_search(
+    event: Message | CallbackQuery,
+    state: FSMContext,
+    mode: str | None = None,
+) -> None:
     await state.clear()
+    if mode:
+        await state.update_data(mode=mode)
     recent = await storage.get_recent_routes(event.from_user.id)
     if recent:
         await _render(
@@ -116,12 +101,22 @@ async def _start_search(event: Message | CallbackQuery, state: FSMContext) -> No
             recent_kb(recent),
         )
         return
-    await _start_from(event, state)
+    await _start_from(event, state, keep_mode=True)
 
 
-async def _start_from(event: Message | CallbackQuery, state: FSMContext) -> None:
+async def _start_from(
+    event: Message | CallbackQuery,
+    state: FSMContext,
+    *,
+    keep_mode: bool = False,
+) -> None:
+    data = await state.get_data()
+    mode = data.get("mode") if keep_mode else None
     await state.clear()
-    await state.update_data(step="from")
+    payload: dict = {"step": "from"}
+    if mode:
+        payload["mode"] = mode
+    await state.update_data(**payload)
     await _render(
         event,
         "🔎 <b>Поиск билетов</b>\n\n"
@@ -133,7 +128,7 @@ async def _start_from(event: Message | CallbackQuery, state: FSMContext) -> None
 async def _start_to(event: Message | CallbackQuery, state: FSMContext) -> None:
     data = await state.get_data()
     if not data.get("from_city"):
-        await _start_from(event, state)
+        await _start_from(event, state, keep_mode=True)
         return
     await state.update_data(to_city=None, step="to")
     await _render(
@@ -153,7 +148,7 @@ async def _show_calendar(
 ) -> None:
     data = await state.get_data()
     if not data.get("from_city") or not data.get("to_city"):
-        await _start_from(event, state)
+        await _start_from(event, state, keep_mode=True)
         return
     today = date.today()
     max_date = today + timedelta(days=MAX_DAYS)
@@ -189,7 +184,7 @@ async def cb_search_start(callback: CallbackQuery, state: FSMContext) -> None:
     await callback.answer()
     # Старые сообщения с этой кнопкой тоже должны вести на выбор города,
     # иначе экран недавних маршрутов зацикливается.
-    await _start_from(callback, state)
+    await _start_from(callback, state, keep_mode=True)
 
 
 @router.callback_query(F.data == "search_new")
@@ -197,7 +192,7 @@ async def cb_search_new(callback: CallbackQuery, state: FSMContext) -> None:
     if not await _allowed(callback):
         return
     await callback.answer()
-    await _start_from(callback, state)
+    await _start_from(callback, state, keep_mode=True)
 
 
 @router.callback_query(F.data.startswith("city_from:"))
@@ -333,8 +328,13 @@ async def cb_cal_day(callback: CallbackQuery, state: FSMContext) -> None:
         return
 
     await callback.answer()
+    data = await state.get_data()
+    mode = data.get("mode")
     await state.update_data(date=selected.isoformat(), step="transport")
-    await _show_transport(callback, state)
+    if mode in {"train", "bus", "all"}:
+        await _run_search(callback, state, str(mode))
+    else:
+        await _show_transport(callback, state)
 
 
 @router.callback_query(F.data.startswith("transport:"))
@@ -355,13 +355,13 @@ async def _run_search(callback: CallbackQuery, state: FSMContext, mode: str) -> 
     to_city = data.get("to_city")
     date_text = data.get("date")
     if not from_city or not to_city or not date_text:
-        await _start_from(callback, state)
+        await _start_from(callback, state, keep_mode=True)
         return
 
     try:
         on_date = date.fromisoformat(str(date_text))
     except ValueError:
-        await _start_from(callback, state)
+        await _start_from(callback, state, keep_mode=True)
         return
 
     sources = None if mode == "all" else ({"pass_rw"} if mode == "train" else {"atlasbus"})
@@ -631,14 +631,14 @@ async def cb_flow_back(callback: CallbackQuery, state: FSMContext) -> None:
     await callback.answer()
 
     if step == "to":
-        await _start_from(callback, state)
+        await _start_from(callback, state, keep_mode=True)
     elif step == "date":
         await _start_to(callback, state)
     elif step in {"transport", "results"}:
         today = date.today()
         await _show_calendar(callback, state, today.year, today.month)
     else:
-        await _start_from(callback, state)
+        await _start_from(callback, state, keep_mode=True)
 
 
 @router.callback_query(F.data == "flow_date")

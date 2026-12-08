@@ -36,10 +36,12 @@ from aiogram.types import (
     User,
 )
 
-from app import bot as bot_module
-from app import search_flow, storage
-from app.config import settings
-from app.models import SeatOption, Trip
+from app.core import db as core_db
+from app.core.config import settings
+from app.core.ui import build_ui_router
+from app.modules import transport
+from app.modules.transport import storage
+from app.modules.transport.models import SeatOption, Trip
 
 OWNER_ID = settings.owner_id or 1837897327
 
@@ -66,7 +68,7 @@ class MockSession(BaseSession):
                 chat=Chat(id=chat_id, type="private"),
                 text=getattr(method, "text", "") or "",
                 reply_markup=reply_markup,
-            )
+            ).as_(bot)
         if isinstance(method, (AnswerCallbackQuery, DeleteMessage, EditMessageReplyMarkup)):
             return True
         return True
@@ -112,7 +114,8 @@ async def main() -> None:
     db_path = Path(tempfile.gettempdir()) / "sundial_e2e.db"
     if db_path.exists():
         db_path.unlink()
-    storage.DB_PATH = db_path
+    core_db.DB_PATH = db_path
+    await core_db.init_core()
     await storage.init_db()
 
     session = MockSession()
@@ -122,8 +125,8 @@ async def main() -> None:
         default=DefaultBotProperties(parse_mode=ParseMode.HTML),
     )
     dp = Dispatcher()
-    dp.include_router(search_flow.router)
-    dp.include_router(bot_module.router)
+    dp.include_router(build_ui_router((transport.module,)))
+    dp.include_router(transport.module.router)
 
     chat = Chat(id=OWNER_ID, type="private")
     user = User(id=OWNER_ID, is_bot=False, first_name="Test", username="test")
@@ -164,6 +167,24 @@ async def main() -> None:
     step = await send_text("/start")
     print("START:", step.text[:80].replace("\n", " | "))
     print("REPLY BUTTONS:", [b.text for row in step.reply_markup.keyboard for b in row])
+
+    step = await send_text("/menu")
+    print("MENU:", step.text[:80].replace("\n", " | "))
+    print("MENU CALLBACKS:", callbacks(step))
+
+    step = await send_callback("menu:transport", step)
+    print("TRANSPORT MENU:", step.text[:80].replace("\n", " | "))
+    print("TRANSPORT MENU CALLBACKS:", callbacks(step))
+
+    step = await send_callback("menu:main", step)
+    print("MAIN AGAIN:", step.text[:80].replace("\n", " | "))
+
+    step = await send_text("/train Минск Полоцк 2026-12-09")
+    print("TRAIN CMD:", step.text[:160].replace("\n", " | "))
+    print("TRAIN CMD CALLBACKS:", callbacks(step)[:5])
+
+    step = await send_text("/bus Минск Полоцк 2026-12-09")
+    print("BUS CMD:", step.text[:160].replace("\n", " | "))
 
     step = await send_text("/search")
     if "search_new" in callbacks(step):

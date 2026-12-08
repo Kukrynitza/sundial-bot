@@ -4,8 +4,8 @@ import time
 
 import pytest
 
-from app.adapters import pass_rw
-from app.adapters.base import SourceUnavailable
+from app.modules.transport.adapters import pass_rw
+from app.modules.transport.adapters.base import SourceUnavailable
 
 
 @pytest.mark.asyncio

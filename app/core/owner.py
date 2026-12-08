@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from . import storage
-from .config import settings
+from app.core import db
+from app.core.config import settings
 
 _cached_owner: int | None = None
 
@@ -17,7 +17,7 @@ async def get_owner_id() -> int | None:
     if _cached_owner is not None:
         return _cached_owner
 
-    _cached_owner = await storage.get_owner()
+    _cached_owner = await db.get_owner()
     return _cached_owner
 
 
@@ -27,7 +27,7 @@ async def claim_owner(user_id: int) -> int:
 
     owner = await get_owner_id()
     if owner is None:
-        await storage.set_owner(user_id)
+        await db.set_owner(user_id)
         _cached_owner = user_id
         return user_id
     return owner

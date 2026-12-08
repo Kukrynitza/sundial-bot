@@ -3,10 +3,10 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
-from app.formatting import format_journeys
-from app.keyboards import transfer_results_kb
-from app.models import Journey, SeatOption, Trip
-from app.transfers import (
+from app.modules.transport.formatting import format_journeys
+from app.modules.transport.keyboards import transfer_results_kb
+from app.modules.transport.models import Journey, SeatOption, Trip
+from app.modules.transport.transfers import (
     build_journeys,
     candidate_hubs,
     rank_journeys,

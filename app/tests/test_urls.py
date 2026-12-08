@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from datetime import date
 
-from app.adapters.atlasbus import search_url as atlas_search_url
-from app.adapters.pass_rw import (
+from app.modules.transport.adapters.atlasbus import search_url as atlas_search_url
+from app.modules.transport.adapters.pass_rw import (
     fallback_url as bzd_fallback_url,
     public_search_url,
 )

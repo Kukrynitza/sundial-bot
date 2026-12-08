@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from app.php_serialize import as_list, loads
+from app.modules.transport.php_serialize import as_list, loads
 
 
 def test_simple_array() -> None:

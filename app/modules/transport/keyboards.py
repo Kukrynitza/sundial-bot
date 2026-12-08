@@ -7,9 +7,10 @@ from typing import Any
 from aiogram.types import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
-    KeyboardButton,
     ReplyKeyboardMarkup,
 )
+
+from app.core.ui import main_menu_reply_kb
 
 from .models import Trip
 
@@ -34,14 +35,7 @@ WEEKDAYS_RU = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
 
 
 def main_menu_kb() -> ReplyKeyboardMarkup:
-    return ReplyKeyboardMarkup(
-        keyboard=[
-            [KeyboardButton(text="🔎 Поиск"), KeyboardButton(text="🔔 Наблюдения")],
-            [KeyboardButton(text="❓ Помощь")],
-        ],
-        resize_keyboard=True,
-        input_field_placeholder="Минск → Витебск 20.12",
-    )
+    return main_menu_reply_kb()
 
 
 def watches_kb(watches: list[dict[str, Any]]) -> InlineKeyboardMarkup:
@@ -65,6 +59,60 @@ def watches_kb(watches: list[dict[str, Any]]) -> InlineKeyboardMarkup:
                 )
             ]
         )
+    rows.append(
+        [InlineKeyboardButton(text="🏠 Меню", callback_data="menu:main")]
+    )
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def transport_menu_kb() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="🚆 Поезда",
+                    callback_data="menu:search_train",
+                ),
+                InlineKeyboardButton(
+                    text="🚌 Автобусы",
+                    callback_data="menu:search_bus",
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text="🚆+🚌 Всё",
+                    callback_data="menu:search_all",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text="🔔 Наблюдения",
+                    callback_data="menu:watches",
+                )
+            ],
+            [InlineKeyboardButton(text="🏠 Меню", callback_data="menu:main")],
+        ]
+    )
+
+
+def watch_keyboard(trips: list[Trip], token: str) -> InlineKeyboardMarkup | None:
+    sold_out = [(index, trip) for index, trip in enumerate(trips) if trip.is_sold_out]
+    if not sold_out:
+        return None
+
+    rows: list[list[InlineKeyboardButton]] = []
+    for index, trip in sold_out[:8]:
+        label = f"🔔 {trip.departure:%H:%M}"
+        if trip.trip_number:
+            label += f" {trip.trip_number.strip()[:12]}"
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=label,
+                    callback_data=f"watch:{token}:{index}",
+                )
+            ]
+        )
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -72,6 +120,7 @@ def _footer(back_callback: str | None = "flow_back") -> list[InlineKeyboardButto
     row: list[InlineKeyboardButton] = []
     if back_callback:
         row.append(InlineKeyboardButton(text="🔙 Назад", callback_data=back_callback))
+    row.append(InlineKeyboardButton(text="🏠 Меню", callback_data="menu:main"))
     row.append(InlineKeyboardButton(text="❌ Отмена", callback_data="flow_cancel"))
     return row
 
@@ -264,6 +313,7 @@ def results_kb(
     rows.append(
         [
             InlineKeyboardButton(text="🔁 Другая дата", callback_data="flow_date"),
+            InlineKeyboardButton(text="🏠 Меню", callback_data="menu:main"),
             InlineKeyboardButton(text="❌ Закрыть", callback_data="flow_cancel"),
         ]
     )
@@ -324,7 +374,12 @@ def transfer_results_kb(
             InlineKeyboardButton(text="🗓 Другая дата", callback_data="flow_date"),
         ]
     )
-    rows.append([InlineKeyboardButton(text="❌ Закрыть", callback_data="flow_cancel")])
+    rows.append(
+        [
+            InlineKeyboardButton(text="🏠 Меню", callback_data="menu:main"),
+            InlineKeyboardButton(text="❌ Закрыть", callback_data="flow_cancel"),
+        ]
+    )
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -342,6 +397,7 @@ def recent_kb(routes: list[dict[str, Any]]) -> InlineKeyboardMarkup:
     rows.append(
         [
             InlineKeyboardButton(text="🔎 Новый поиск", callback_data="search_new"),
+            InlineKeyboardButton(text="🏠 Меню", callback_data="menu:main"),
             InlineKeyboardButton(text="❌ Закрыть", callback_data="flow_cancel"),
         ]
     )

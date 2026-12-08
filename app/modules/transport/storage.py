@@ -3,23 +3,14 @@ from __future__ import annotations
 import json
 import time
 from datetime import datetime
-from pathlib import Path
 from typing import Any
 
-import aiosqlite
+from app.core import db as core_db
 
 from .models import Trip
-from .serialization import trip_label, trip_to_dict
-
-DB_PATH = Path("data/bot.db")
+from .serialization import trip_from_dict, trip_label, trip_to_dict
 
 SCHEMA = """
-CREATE TABLE IF NOT EXISTS kv (
-    key TEXT PRIMARY KEY,
-    value TEXT NOT NULL,
-    updated_at REAL NOT NULL
-);
-
 CREATE TABLE IF NOT EXISTS searches (
     token TEXT PRIMARY KEY,
     payload TEXT NOT NULL,
@@ -59,60 +50,13 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_recent_unique
 """
 
 
-async def _connect() -> aiosqlite.Connection:
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    db = await aiosqlite.connect(DB_PATH)
-    db.row_factory = aiosqlite.Row
-    return db
-
-
 async def init_db() -> None:
-    db = await _connect()
+    connection = await core_db.connect()
     try:
-        await db.executescript(SCHEMA)
-        await db.commit()
+        await connection.executescript(SCHEMA)
+        await connection.commit()
     finally:
-        await db.close()
-
-
-async def get_kv(key: str) -> str | None:
-    db = await _connect()
-    try:
-        cursor = await db.execute("SELECT value FROM kv WHERE key = ?", (key,))
-        row = await cursor.fetchone()
-        return str(row["value"]) if row else None
-    finally:
-        await db.close()
-
-
-async def set_kv(key: str, value: str) -> None:
-    db = await _connect()
-    try:
-        await db.execute(
-            """
-            INSERT INTO kv(key, value, updated_at) VALUES (?, ?, ?)
-            ON CONFLICT(key) DO UPDATE SET value = excluded.value,
-                                           updated_at = excluded.updated_at
-            """,
-            (key, value, time.time()),
-        )
-        await db.commit()
-    finally:
-        await db.close()
-
-
-async def get_owner() -> int | None:
-    value = await get_kv("owner_id")
-    if not value:
-        return None
-    try:
-        return int(value)
-    except ValueError:
-        return None
-
-
-async def set_owner(user_id: int) -> None:
-    await set_kv("owner_id", str(user_id))
+        await connection.close()
 
 
 async def save_search(
@@ -127,7 +71,7 @@ async def save_search(
         },
         ensure_ascii=False,
     )
-    db = await _connect()
+    db = await core_db.connect()
     try:
         await db.execute(
             "INSERT OR REPLACE INTO searches(token, payload, created_at) VALUES (?, ?, ?)",
@@ -143,8 +87,6 @@ async def get_search(token: str, ttl: int = 3600) -> list[Trip] | None:
     if data is None:
         return None
     items = data.get("trips", []) if isinstance(data, dict) else data
-    from .serialization import trip_from_dict
-
     return [trip_from_dict(item) for item in items]
 
 
@@ -157,7 +99,7 @@ async def get_search_meta(token: str, ttl: int = 3600) -> dict[str, Any]:
 
 
 async def _get_search_payload(token: str, ttl: int) -> Any | None:
-    db = await _connect()
+    db = await core_db.connect()
     try:
         cursor = await db.execute(
             "SELECT payload, created_at FROM searches WHERE token = ?", (token,)
@@ -173,7 +115,7 @@ async def _get_search_payload(token: str, ttl: int) -> Any | None:
 
 
 async def add_watch(user_id: int, trip: Trip, on_date: str) -> int:
-    db = await _connect()
+    db = await core_db.connect()
     try:
         cursor = await db.execute(
             """
@@ -214,7 +156,7 @@ async def add_watch(user_id: int, trip: Trip, on_date: str) -> int:
 
 
 async def list_watches(user_id: int) -> list[dict[str, Any]]:
-    db = await _connect()
+    db = await core_db.connect()
     try:
         cursor = await db.execute(
             "SELECT * FROM watches WHERE user_id = ? AND active = 1 ORDER BY departure",
@@ -226,7 +168,7 @@ async def list_watches(user_id: int) -> list[dict[str, Any]]:
 
 
 async def get_active_watches() -> list[dict[str, Any]]:
-    db = await _connect()
+    db = await core_db.connect()
     try:
         cursor = await db.execute(
             "SELECT * FROM watches WHERE active = 1 ORDER BY departure"
@@ -237,7 +179,7 @@ async def get_active_watches() -> list[dict[str, Any]]:
 
 
 async def deactivate_watch(watch_id: int, user_id: int | None = None) -> None:
-    db = await _connect()
+    db = await core_db.connect()
     try:
         if user_id is None:
             await db.execute("UPDATE watches SET active = 0 WHERE id = ?", (watch_id,))
@@ -252,7 +194,7 @@ async def deactivate_watch(watch_id: int, user_id: int | None = None) -> None:
 
 
 async def pause_watch(watch_id: int, seats: int | None = None) -> None:
-    db = await _connect()
+    db = await core_db.connect()
     try:
         await db.execute(
             "UPDATE watches SET active = 0, last_seats = ?, notified_at = ? WHERE id = ?",
@@ -264,7 +206,7 @@ async def pause_watch(watch_id: int, seats: int | None = None) -> None:
 
 
 async def resume_watch(watch_id: int) -> None:
-    db = await _connect()
+    db = await core_db.connect()
     try:
         await db.execute(
             "UPDATE watches SET active = 1, notified_at = NULL WHERE id = ?",
@@ -276,7 +218,7 @@ async def resume_watch(watch_id: int) -> None:
 
 
 async def update_watch_checked(watch_id: int, seats: int | None) -> None:
-    db = await _connect()
+    db = await core_db.connect()
     try:
         await db.execute(
             "UPDATE watches SET last_seats = ?, last_checked = ? WHERE id = ?",
@@ -288,7 +230,7 @@ async def update_watch_checked(watch_id: int, seats: int | None) -> None:
 
 
 async def is_watch_active(watch_id: int) -> bool:
-    db = await _connect()
+    db = await core_db.connect()
     try:
         cursor = await db.execute(
             "SELECT active FROM watches WHERE id = ?",
@@ -301,7 +243,7 @@ async def is_watch_active(watch_id: int) -> bool:
 
 
 async def deactivate_all_watches(user_id: int) -> int:
-    db = await _connect()
+    db = await core_db.connect()
     try:
         cursor = await db.execute(
             "UPDATE watches SET active = 0 WHERE user_id = ? AND active = 1",
@@ -315,7 +257,7 @@ async def deactivate_all_watches(user_id: int) -> int:
 
 async def expire_watches(now: datetime | None = None) -> None:
     now = now or datetime.now()
-    db = await _connect()
+    db = await core_db.connect()
     try:
         await db.execute(
             "UPDATE watches SET active = 0 WHERE active = 1 AND departure < ?",
@@ -332,7 +274,7 @@ async def save_recent_route(
     to_city: str,
     transport: str = "all",
 ) -> None:
-    db = await _connect()
+    db = await core_db.connect()
     try:
         await db.execute(
             """
@@ -363,7 +305,7 @@ async def save_recent_route(
 
 
 async def get_recent_routes(user_id: int, limit: int = 5) -> list[dict[str, Any]]:
-    db = await _connect()
+    db = await core_db.connect()
     try:
         cursor = await db.execute(
             """
@@ -380,7 +322,7 @@ async def get_recent_routes(user_id: int, limit: int = 5) -> list[dict[str, Any]
 
 
 async def get_recent_route(route_id: int, user_id: int) -> dict[str, Any] | None:
-    db = await _connect()
+    db = await core_db.connect()
     try:
         cursor = await db.execute(
             "SELECT * FROM recent_routes WHERE id = ? AND user_id = ?",

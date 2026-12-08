@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from app.formatting import format_results_page
+from app.modules.transport.formatting import format_results_page
 from app.tests.helpers import make_trip
 
 

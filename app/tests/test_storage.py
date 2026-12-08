@@ -5,8 +5,9 @@ from decimal import Decimal
 
 import pytest
 
-from app import storage
-from app.models import SeatOption, Trip
+from app.core import db
+from app.modules.transport import storage
+from app.modules.transport.models import SeatOption, Trip
 
 
 def sample_trip() -> Trip:
@@ -37,14 +38,15 @@ def sample_trip() -> Trip:
 
 @pytest.mark.asyncio
 async def test_storage_lifecycle(tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr(storage, "DB_PATH", tmp_path / "bot.db")
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "bot.db")
+    await db.init_core()
     await storage.init_db()
 
-    await storage.set_owner(777)
-    assert await storage.get_owner() == 777
+    await db.set_owner(777)
+    assert await db.get_owner() == 777
 
-    await storage.set_kv("hello", "world")
-    assert await storage.get_kv("hello") == "world"
+    await db.set_kv("hello", "world")
+    assert await db.get_kv("hello") == "world"
 
     trip = sample_trip()
     watch_id = await storage.add_watch(777, trip, "2026-12-08")
@@ -70,7 +72,7 @@ async def test_storage_lifecycle(tmp_path, monkeypatch) -> None:
 
 @pytest.mark.asyncio
 async def test_search_snapshot(tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr(storage, "DB_PATH", tmp_path / "bot.db")
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "bot.db")
     await storage.init_db()
 
     trip = sample_trip()

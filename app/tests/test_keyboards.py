@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from app.keyboards import (
+from app.modules.transport.keyboards import (
     calendar_kb,
     cities_kb,
     main_menu_kb,

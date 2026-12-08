@@ -4,9 +4,10 @@ import asyncio
 import logging
 from datetime import date
 
+from app.core.config import settings
+
 from .adapters.atlasbus import AtlasBusAdapter
 from .adapters.pass_rw import PassRwAdapter
-from .config import settings
 from .result import SearchResult
 
 log = logging.getLogger(__name__)

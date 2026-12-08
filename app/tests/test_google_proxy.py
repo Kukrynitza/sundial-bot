@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from app.adapters.pass_rw import (
+from app.modules.transport.adapters.pass_rw import (
     extract_google_json,
     google_autocomplete_url,
     google_route_url,

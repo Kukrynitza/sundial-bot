@@ -7,9 +7,10 @@ import time
 from datetime import date, timedelta
 from decimal import Decimal
 
+from app.core.config import settings
+
 from .adapters.atlasbus import AtlasBusAdapter
 from .adapters.pass_rw import PassRwAdapter
-from .config import settings
 from .models import Journey, Trip
 
 log = logging.getLogger(__name__)
