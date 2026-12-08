@@ -13,7 +13,7 @@ def test_collect_commands_has_core_transport_and_tasks() -> None:
     names = [command.command for command in commands]
 
     assert names[0] == "start"
-    assert names[-1] == "tasks_week"
+    assert names[-1] == "tasks_inbox"
     assert {
         "menu",
         "transport",
@@ -26,6 +26,7 @@ def test_collect_commands_has_core_transport_and_tasks() -> None:
         "tasks_add",
         "tasks_today",
         "tasks_week",
+        "tasks_inbox",
     } <= set(names)
     assert "help" not in names
     assert "stop" not in names

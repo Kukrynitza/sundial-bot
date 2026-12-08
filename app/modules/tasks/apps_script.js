@@ -1,26 +1,29 @@
 /**
- * Sundial → Google Calendar.
+ * Sundial → Google Tasks.
  *
  * 1. script.google.com → New project.
  * 2. Paste this file.
- * 3. Project Settings → Time zone: Europe/Minsk.
- * 4. Project Settings → Script properties → add SECRET = длинная случайная строка.
+ * 3. Services → + → Tasks API → Add. Authorize.
+ * 4. Project Settings → Script properties:
+ *      SECRET = длинная случайная строка
+ *      TASK_LIST_TITLE = SunDial (необязательно)
  * 5. Deploy → New deployment → Web app:
  *      Execute as: Me
  *      Who has access: Anyone
- * 6. Authorize Calendar access and copy the Web app URL.
+ * 6. Copy the Web app URL.
  *
- * SECRET — это НЕ Script ID и НЕ Deployment ID. Это твой собственный пароль.
+ * SECRET — это НЕ Script ID и НЕ Deployment ID.
  */
 
-const MARKER = '[sundial]';
-const DONE = '[done]';
-const DEFAULT_DURATION_MINUTES = 60;
-const MAX_TITLE = 200;
-const MAX_NOTES = 4000;
+const SECRET_PROP = 'SECRET';
+const LIST_TITLE_PROP = 'TASK_LIST_TITLE';
+const LIST_ID_PROP = 'TASK_LIST_ID';
+const DEFAULT_LIST_TITLE = 'SunDial';
+const MAX_TITLE = 1024;
+const MAX_NOTES = 8192;
 
 function doGet() {
-  return json({ ok: true, service: 'sundial-calendar' });
+  return json({ ok: true, service: 'sundial-tasks' });
 }
 
 function doPost(e) {
@@ -41,39 +44,59 @@ function doPost(e) {
     }
 
     const action = String(body.action || '');
-    const calendar = CalendarApp.getDefaultCalendar();
+    const listId = getTaskListId();
 
     switch (action) {
-      case 'ping':
-        return json({ ok: true, pong: true, calendar: calendar.getName() });
+      case 'ping': {
+        const list = Tasks.Tasklists.get(listId);
+        return json({ ok: true, pong: true, list: list.title });
+      }
 
       case 'create': {
         const task = cleanTask(body.task);
-        const event = createEvent(calendar, task);
-        return json({ ok: true, event_id: event.getId() });
+        const created = Tasks.Tasks.insert(toRemote(task, false), listId);
+        return json({ ok: true, task_id: created.id, status: created.status });
       }
 
       case 'update': {
         const task = cleanTask(body.task);
-        const event = getEvent(calendar, body.event_id);
-        updateEvent(event, task);
-        return json({ ok: true, event_id: event.getId() });
+        const taskId = String(body.task_id || '');
+        getTask(listId, taskId);
+        const updated = Tasks.Tasks.patch(toRemote(task, true), listId, taskId);
+        return json({ ok: true, task_id: updated.id, status: updated.status });
       }
 
       case 'close': {
-        const event = getEvent(calendar, body.event_id);
-        closeEvent(event);
-        return json({ ok: true, event_id: event.getId() });
+        const taskId = String(body.task_id || '');
+        getTask(listId, taskId);
+        const updated = Tasks.Tasks.patch(
+          { status: 'completed' },
+          listId,
+          taskId
+        );
+        return json({ ok: true, task_id: updated.id, status: updated.status });
+      }
+
+      case 'reopen': {
+        const taskId = String(body.task_id || '');
+        getTask(listId, taskId);
+        const updated = Tasks.Tasks.patch(
+          { status: 'needsAction' },
+          listId,
+          taskId
+        );
+        return json({ ok: true, task_id: updated.id, status: updated.status });
       }
 
       case 'delete': {
-        const event = getEvent(calendar, body.event_id);
-        event.deleteEvent();
+        const taskId = String(body.task_id || '');
+        getTask(listId, taskId);
+        Tasks.Tasks.remove(listId, taskId);
         return json({ ok: true });
       }
 
       case 'list':
-        return json({ ok: true, events: listEvents(calendar, body.from, body.to) });
+        return json({ ok: true, tasks: listTasks(listId) });
 
       default:
         return json({ ok: false, error: 'unknown action' });
@@ -85,7 +108,7 @@ function doPost(e) {
 }
 
 function getSecret() {
-  return PropertiesService.getScriptProperties().getProperty('SECRET') || '';
+  return PropertiesService.getScriptProperties().getProperty(SECRET_PROP) || '';
 }
 
 function safeEqual(a, b) {
@@ -98,14 +121,37 @@ function safeEqual(a, b) {
   return diff === 0;
 }
 
-function getEvent(calendar, eventId) {
-  const event = calendar.getEventById(String(eventId || ''));
-  if (!event) throw new Error('event not found');
-  const description = event.getDescription() || '';
-  if (description.indexOf(MARKER) < 0) {
-    throw new Error('event is not a sundial task');
+function getTaskListId() {
+  const props = PropertiesService.getScriptProperties();
+  const saved = props.getProperty(LIST_ID_PROP);
+  if (saved) {
+    try {
+      Tasks.Tasklists.get(saved);
+      return saved;
+    } catch (err) {
+      props.deleteProperty(LIST_ID_PROP);
+    }
   }
-  return event;
+
+  const title = props.getProperty(LIST_TITLE_PROP) || DEFAULT_LIST_TITLE;
+  const lists = (Tasks.Tasklists.list().items || []);
+  let list = lists.filter(function (item) {
+    return item.title === title;
+  })[0];
+
+  if (!list) {
+    list = Tasks.Tasklists.insert({ title: title });
+  }
+
+  props.setProperty(LIST_ID_PROP, list.id);
+  return list.id;
+}
+
+function getTask(listId, taskId) {
+  if (!taskId) throw new Error('empty task id');
+  const task = Tasks.Tasks.get(listId, taskId);
+  if (!task) throw new Error('task not found');
+  return task;
 }
 
 function cleanTask(task) {
@@ -115,13 +161,10 @@ function cleanTask(task) {
   if (!title) throw new Error('empty title');
 
   const notes = String(task.notes || '').trim().slice(0, MAX_NOTES);
-  const date = String(task.date || '');
-  parseDate(date);
+  const date = task.date ? String(task.date) : null;
+  if (date) parseDate(date);
 
-  const time = task.time ? String(task.time) : null;
-  if (time) parseDateTime(date, time);
-
-  return { title: title, notes: notes, date: date, time: time };
+  return { title: title, notes: notes, date: date };
 }
 
 function parseDate(value) {
@@ -140,91 +183,44 @@ function parseDate(value) {
   return date;
 }
 
-function parseDateTime(dateValue, timeValue) {
-  const date = parseDate(dateValue);
-  const parts = String(timeValue || '').split(':').map(Number);
-  if (parts.length !== 2 || isNaN(parts[0]) || isNaN(parts[1])) {
-    throw new Error('bad time');
+function toRemote(task, clearDue) {
+  const remote = {
+    title: task.title,
+    notes: task.notes,
+  };
+  if (task.date) {
+    remote.due = task.date + 'T00:00:00.000Z';
+  } else if (clearDue) {
+    remote.due = null;
   }
-  if (parts[0] < 0 || parts[0] > 23 || parts[1] < 0 || parts[1] > 59) {
-    throw new Error('bad time');
-  }
-  date.setHours(parts[0], parts[1], 0, 0);
-  return date;
+  return remote;
 }
 
-function descriptionFor(notes, done) {
-  let text = MARKER;
-  if (notes) text += '\n' + notes;
-  if (done) text += '\n' + DONE;
-  return text;
-}
+function listTasks(listId) {
+  let items = [];
+  let pageToken = null;
 
-function createEvent(calendar, task) {
-  const description = descriptionFor(task.notes, false);
-  if (task.time) {
-    const start = parseDateTime(task.date, task.time);
-    const end = new Date(start.getTime() + DEFAULT_DURATION_MINUTES * 60 * 1000);
-    return calendar.createEvent(task.title, start, end, { description: description });
-  }
-  return calendar.createAllDayEvent(task.title, parseDate(task.date), {
-    description: description,
+  do {
+    const options = {
+      showCompleted: true,
+      showHidden: true,
+      maxResults: 100,
+    };
+    if (pageToken) options.pageToken = pageToken;
+    const page = Tasks.Tasks.list(listId, options);
+    items = items.concat(page.items || []);
+    pageToken = page.nextPageToken;
+  } while (pageToken);
+
+  return items.map(function (task) {
+    return {
+      task_id: task.id,
+      title: task.title || '',
+      notes: task.notes || '',
+      due: task.due || null,
+      status: task.status || 'needsAction',
+    };
   });
-}
-
-function updateEvent(event, task) {
-  const description = event.getDescription() || '';
-  const wasDone = description.indexOf(DONE) >= 0;
-
-  event.setTitle(task.title);
-  event.setDescription(descriptionFor(task.notes, wasDone));
-
-  if (task.time) {
-    const start = parseDateTime(task.date, task.time);
-    const end = new Date(start.getTime() + DEFAULT_DURATION_MINUTES * 60 * 1000);
-    event.setTime(start, end);
-  } else {
-    event.setAllDayDate(parseDate(task.date));
-  }
-}
-
-function closeEvent(event) {
-  const description = event.getDescription() || '';
-  const notes = description
-    .replace(MARKER, '')
-    .replace(DONE, '')
-    .trim();
-
-  let title = event.getTitle();
-  if (title.indexOf('✅') !== 0) title = '✅ ' + title;
-
-  event.setTitle(title);
-  event.setDescription(descriptionFor(notes, true));
-  event.setColor(CalendarApp.EventColor.GREEN);
-}
-
-function listEvents(calendar, from, to) {
-  const start = parseDate(from);
-  const end = parseDate(to);
-  end.setHours(23, 59, 59, 999);
-
-  return calendar
-    .getEvents(start, end)
-    .filter(function (event) {
-      return (event.getDescription() || '').indexOf(MARKER) >= 0;
-    })
-    .map(function (event) {
-      const description = event.getDescription() || '';
-      return {
-        event_id: event.getId(),
-        title: event.getTitle(),
-        notes: description.replace(MARKER, '').replace(DONE, '').trim(),
-        start: event.getStartTime().toISOString(),
-        end: event.getEndTime().toISOString(),
-        is_all_day: event.isAllDayEvent(),
-        is_done: description.indexOf(DONE) >= 0,
-      };
-    });
 }
 
 function json(value) {

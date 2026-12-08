@@ -1,11 +1,11 @@
-# Модуль задач + Google Calendar
+# Модуль задач + Google Tasks
 
-Голосовое или текстовое сообщение → задача в основном Google Calendar.
+Голосовое или текстовое сообщение → задача в Google Tasks, в отдельном списке **SunDial**.
 
 ## Что нужно
 
 1. `GEMINI_API_KEY` — Google AI Studio, free tier.
-2. Apps Script Web App, который пишет в твой календарь.
+2. Apps Script Web App, который работает с Google Tasks.
 3. Переменные на Bot-Hosting:
 
 ```env
@@ -17,95 +17,93 @@ TASKS_WEBAPP_SECRET=длинная_случайная_строка
 
 `GEMINI_API_KEY` и `TASKS_WEBAPP_SECRET` — Secret.
 
-## 1. Apps Script
+## 1. Список задач
+
+1. Открой Google Calendar → раздел **«Задачи»**.
+2. Нажми **⋮** → **«Создать новый список»**.
+3. Назови его **SunDial**.
+
+В приложении Google Tasks: меню → **«Создать список»**.
+
+## 2. Apps Script
 
 1. Открой https://script.google.com → **New project**.
-2. Удали код-заглушку и вставь содержимое `apps_script.js`.
-3. **Project Settings** → **Time zone**: `Europe/Minsk`.
-4. **Project Settings** → **Script properties** → добавь:
-   - `SECRET` = длинная случайная строка (она же `TASKS_WEBAPP_SECRET`).
+2. Вставь содержимое `apps_script.js`.
+3. Слева **Services** → **+** → **Tasks API** → **Add**.
+4. **Project Settings** → **Script properties**:
+   - `SECRET` = длинная случайная строка;
+   - `TASK_LIST_TITLE` = `SunDial` (необязательно).
 5. **Deploy** → **New deployment** → **Web app**:
    - **Execute as**: `Me`
    - **Who has access**: `Anyone`
-6. Нажми **Deploy**, разреши доступ к календарю, скопируй **Web app URL**.
+6. Разреши доступ, скопируй **Web app URL**.
 7. Проверь:
 
 ```bash
-curl -s -X POST "ВСТАВЬ_URL" \
+curl -s -X POST "URL" \
   -H "Content-Type: application/json" \
-  -d '{"secret":"ТВОЙ_SECRET","action":"ping"}'
+  -d '{"secret":"SECRET","action":"ping"}'
 ```
 
-Должно вернуться:
+Ожидаемо:
 
 ```json
-{"ok":true,"pong":true,"calendar":"..."}
+{"ok":true,"pong":true,"list":"SunDial"}
 ```
 
-## 2. Как это работает
+## 3. Как это работает
 
-- Задачи создаются в **основном** календаре.
-- В описании события ставится маркер `[sundial]` — бот трогает только свои события.
-- Выполненная задача получает `✅` в названии, зелёный цвет и `[done]` в описании.
-- Локально в SQLite хранится `event_id`, дата, время и статус.
-- Просроченные открытые задачи остаются в списке с `⚠️`, пока их не закроют или не перенесут.
-- Если в календаре что-то удалить вручную, бот просто не найдёт событие и сообщит об ошибке.
+- Название, заметки и дата — в Google Tasks.
+- Время **в названии**: `17:30 Созвон с врачом`.
+- Время и «за сколько напомнить» — в SQLite (Google Tasks API их не поддерживает).
+- Бот присылает напоминание в Telegram.
+- Галочка в Google Calendar синхронизируется с ботом.
+- Задачи без даты лежат в списке SunDial без `due` — это «Входящие».
+- Просроченные задачи показываются с `⚠️`.
 
-## 3. Команды
+## 4. Команды
 
 ```
 /tasks
 /tasks_add
 /tasks_today
 /tasks_week
+/tasks_inbox
 ```
 
 Голосовое сообщение тоже создаёт задачу.
 
-## 4. Безопасность
+## 5. Безопасность
 
-`SECRET` — это **не** Script ID и **не** Deployment ID. Это твой собственный пароль:
+`SECRET` — это **не** Script ID и **не** Deployment ID. Это твой пароль:
 
-- хранится в **Script Properties** под ключом `SECRET`;
-- тот же значение лежит в Bot-Hosting как `TASKS_WEBAPP_SECRET` (Secret);
-- передаётся в теле POST-запроса по HTTPS;
+- хранится в **Script Properties** и в Bot-Hosting как `TASKS_WEBAPP_SECRET`;
+- передаётся в теле POST по HTTPS;
 - в GitHub его нет.
 
 Требования:
 
-- 32–64 случайных символа, не пароль и не фраза;
-- не вставлять в чат, скриншоты и репозиторий;
-- если засветился — поменять `SECRET` в Script Properties и `TASKS_WEBAPP_SECRET` в Bot-Hosting, затем перезапустить деплой.
+- 32–64 случайных символа (лучше `openssl rand -hex 32` — 256 бит);
+- не вставлять в чат/скриншоты;
+- если засветился — поменять в двух местах и перезапустить.
 
-Что уже защищено в Apps Script:
+Защита:
 
-- без правильного `SECRET` возвращается `forbidden`;
-- `update`, `close`, `delete` работают **только** с событиями, у которых в описании есть `[sundial]`;
-- `list` тоже показывает только события с маркером;
-- заголовок и заметки ограничены по длине, дата и время проверяются;
-- ошибки наружу отдают `internal error`, подробности — в Apps Script → Executions.
+- без правильного `SECRET` — `forbidden`;
+- скрипт работает только со списком SunDial, личные задачи не трогает;
+- `task_id` проверяется внутри списка;
+- заголовок и заметки ограничены по длине, дата проверяется;
+- ошибки наружу — `internal error`, детали в Apps Script → Executions.
 
 Ограничения:
 
-- Web App с доступом **Anyone** — ссылка публичная. Секрет защищает запросы, но саму ссылку лучше не публиковать.
-- Без секрета можно спамить запросами и жечь квоту Apps Script. Ссылку не публикуй.
-- Это не OAuth: защита держится на секрете. Для личного календаря этого достаточно, если секрет длинный и не утёк.
+- Web App с доступом **Anyone** — ссылка публичная, защита только секретом. Не публикуй URL.
+- Без секрета можно спамить запросами и жечь квоту Apps Script.
+- Google Tasks API не умеет время и напоминания — их делает бот.
 
-Проверка:
-
-```bash
-# правильный секрет → ok:true
-curl -s -X POST "URL" -H "Content-Type: application/json" \
-  -d '{"secret":"SECRET","action":"ping"}'
-
-# неправильный секрет → ok:false, forbidden
-curl -s -X POST "URL" -H "Content-Type: application/json" \
-  -d '{"secret":"wrong","action":"ping"}'
-```
-
-## 5. Ограничения
+## 6. Ограничения
 
 - 256 МБ RAM: Google SDK не используется, только HTTPS к Apps Script.
 - Gemini free tier имеет лимиты; при 429 бот попросит повторить позже.
-- Если Gemini не примет OGG/Opus, отправь задачу текстом. Позже можно добавить fallback на Cloudflare Whisper.
+- Если Gemini не примет OGG/Opus, отправь задачу текстом.
 - Apps Script может требовать повторной авторизации после изменения прав.

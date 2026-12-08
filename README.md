@@ -76,6 +76,7 @@ python -m app.bot
 /tasks_add
 /tasks_today
 /tasks_week
+/tasks_inbox
 ```
 
 `/menu` — главное меню, из него можно перейти в любой раздел.
@@ -86,9 +87,10 @@ python -m app.bot
 Свободный текст тоже работает: `Минск → Гомель 20.12`.
 
 `/tasks` — меню задач. `/tasks_add` — добавить задачу голосом или текстом.
-`/tasks_today` и `/tasks_week` — списки задач. Голосовое сообщение тоже создаёт задачу.
-Задачи уходят в основной Google Calendar через Apps Script, а распознаёт их Gemini.
-Подробно: `app/modules/tasks/README.md`.
+`/tasks_today`, `/tasks_week` и `/tasks_inbox` — списки задач.
+Голосовое сообщение тоже создаёт задачу.
+Задачи уходят в Google Tasks, в отдельный список **SunDial**. Время пишется в название
+(`17:30 Созвон`), а напоминания присылает бот. Подробно: `app/modules/tasks/README.md`.
 
 При вводе `/` Telegram показывает подсказки с описаниями — бот устанавливает их
 автоматически при запуске. Команды модулей добавляются в `Module.commands`.
@@ -151,13 +153,13 @@ app/
 │  │  ├─ formatting.py   # сообщения для Telegram и CLI
 │  │  ├─ parser.py       # «Минск → Гомель 20.12»
 │  │  └─ models.py       # Trip, SeatOption
-│  ├─ tasks/             # задачи + Google Calendar
+│  ├─ tasks/             # задачи + Google Tasks
 │  │  ├─ ai.py           # Gemini: голос/текст → JSON
-│  │  ├─ calendar.py     # Apps Script Web App
+│  │  ├─ google_tasks.py # Apps Script Web App
 │  │  ├─ router.py       # /tasks, голос, карточки
 │  │  ├─ service.py      # создание/закрытие/перенос
-│  │  ├─ storage.py      # SQLite: задачи
-│  │  └─ apps_script.js  # код для Google Apps Script
+│  │  ├─ storage.py      # SQLite: задачи, время, напоминания
+│  │  └─ apps_script.js  # код для Google Apps Script (Tasks API)
 │  └─ _template/         # шаблон для нового модуля
 ├─ bot.py                # сборка модулей и запуск
 └─ cli.py                # запуск поиска без Telegram

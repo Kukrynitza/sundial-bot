@@ -14,29 +14,37 @@ def _esc(value: object) -> str:
 
 
 def format_draft(draft: TaskDraft) -> str:
-    if draft.due_date:
-        when = format_due_ru(draft.due_date, draft.due_time)
+    if draft.due_date is None:
+        when = "📥 Без даты (Входящие)"
     else:
-        when = "сегодня (дата не указана)"
+        when = "📅 " + format_due_ru(draft.due_date, draft.due_time)
     lines = [
         "🎤 <b>Новая задача</b>",
         "",
         f"<b>{_esc(draft.title)}</b>",
-        f"📅 {_esc(when)}",
+        when,
     ]
     if draft.notes:
         lines.append(f"📝 {_esc(draft.notes)}")
+    if draft.due_date is not None and draft.due_time is not None and draft.remind_before > 0:
+        lines.append(f"⏰ Напомнить за {draft.remind_before} мин")
     return "\n".join(lines)
 
 
 def format_task_card(task: Task) -> str:
     icon = "✅" if task.is_done else "📌"
+    if task.due_date is None:
+        when = "📥 Без даты (Входящие)"
+    else:
+        when = "📅 " + format_due_ru(task.due_date, task.due_time)
     lines = [
         f"{icon} <b>{_esc(task.title)}</b>",
-        f"📅 {_esc(format_due_ru(task.due_date, task.due_time))}",
+        when,
     ]
     if task.notes:
         lines.append(f"📝 {_esc(task.notes)}")
+    if task.due_date is not None and task.due_time is not None and task.remind_before > 0 and not task.is_done:
+        lines.append(f"⏰ Напомнить за {task.remind_before} мин")
     return "\n".join(lines)
 
 
@@ -54,29 +62,56 @@ def format_task_list(
     lines.append("")
     today = clock.today()
     for task in tasks:
-        time_part = task.due_time.strftime("%H:%M") if task.due_time else ""
-        if task.due_date < today:
-            when = f"⚠️ {task.due_date:%d.%m}"
-            if time_part:
-                when += f" {time_part}"
-        elif task.due_date == today:
-            when = time_part or "—"
-        else:
-            when = f"{task.due_date:%d.%m}"
-            if time_part:
-                when += f" {time_part}"
+        if task.due_date is None:
+            lines.append(f"• {_esc(task.title)}")
+            continue
+        when = _when_label(task, today)
         lines.append(f"• <b>{when}</b> — {_esc(task.title)}")
     return "\n".join(lines)
+
+
+def _when_label(task: Task, today: date) -> str:
+    if task.due_date is None:
+        return "📥"
+    time_part = task.due_time.strftime("%H:%M") if task.due_time else ""
+    if task.due_date < today:
+        label = f"⚠️ {task.due_date:%d.%m}"
+    elif task.due_date == today:
+        return time_part or "—"
+    else:
+        label = f"{task.due_date:%d.%m}"
+    if time_part:
+        label += f" {time_part}"
+    return label
 
 
 def format_day_title(on_date: date) -> str:
     return f"Задачи на {on_date.day}.{on_date.month:02d}"
 
 
+def format_reminder(task: Task) -> str:
+    when = (
+        format_due_ru(task.due_date, task.due_time)
+        if task.due_date
+        else "без даты"
+    )
+    lines = [
+        "⏰ <b>Напоминание</b>",
+        "",
+        f"<b>{_esc(task.title)}</b>",
+        f"📅 {_esc(when)}",
+    ]
+    if task.notes:
+        lines.append(f"📝 {_esc(task.notes)}")
+    return "\n".join(lines)
+
+
 def task_button_label(task: Task, limit: int = 36) -> str:
-    prefix = "✅" if task.is_done else "📌"
-    when = task.due_time.strftime("%H:%M") if task.due_time else ""
-    label = f"{prefix} {when} {task.title}".strip()
+    if task.due_date is None:
+        label = f"📥 {task.title}"
+    else:
+        time_part = task.due_time.strftime("%H:%M") if task.due_time else ""
+        label = f"{time_part} {task.title}".strip()
     if len(label) > limit:
         label = label[: limit - 1] + "…"
     return label
