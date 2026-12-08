@@ -3,6 +3,7 @@ from __future__ import annotations
 from app.core.ui import main_menu_inline, main_menu_reply_kb
 from app.modules import transport
 from app.modules.transport.keyboards import transport_menu_kb
+from app.modules.transport.router import _looks_like_city, _usage_text
 
 
 def _callbacks(keyboard) -> set[str]:
@@ -31,8 +32,24 @@ def test_transport_menu_has_search_and_back() -> None:
         "menu:search_bus",
         "menu:search_all",
         "menu:watches",
+        "menu:hint",
         "menu:main",
     } <= callbacks
+
+
+def test_partial_city_detection() -> None:
+    assert _looks_like_city("Минск")
+    assert _looks_like_city("  Гомель  ")
+    assert not _looks_like_city("Минск Гомель")
+    assert not _looks_like_city("20.12")
+    assert not _looks_like_city("М")
+
+
+def test_usage_text_contains_format_and_input() -> None:
+    text = _usage_text("bus", "Минск")
+    assert "/bus Минск Гомель 20.12" in text
+    assert "Минск" in text
+    assert "Дата необязательна" in text
 
 
 def test_reply_menu_has_home_and_sections() -> None:

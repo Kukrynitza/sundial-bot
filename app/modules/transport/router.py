@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import html
 import logging
 import secrets
 
@@ -96,6 +97,36 @@ def _command_args(message: Message) -> str:
     return parts[1].strip() if len(parts) > 1 else ""
 
 
+def _looks_like_city(value: str) -> bool:
+    value = value.strip()
+    return (
+        len(value) >= 2
+        and len(value.split()) == 1
+        and not any(char.isdigit() for char in value)
+    )
+
+
+def _usage_text(command: str, args: str | None = None) -> str:
+    example = f"/{command} Минск Гомель 20.12"
+    lines = [
+        "💡 <b>Подсказка</b>",
+        "",
+        f"Формат: <code>{html.escape(example)}</code>",
+        "Дата необязательна — без неё ищу на сегодня.",
+    ]
+    if args:
+        lines.extend(["", f"Ты ввёл: <code>{html.escape(args)}</code>"])
+    return "\n".join(lines)
+
+
+def _transport_menu_text() -> str:
+    return (
+        "🚆 <b>Транспорт</b>\n\n"
+        "💡 Можно сразу: <code>/transport Минск Гомель 20.12</code>\n\n"
+        "Выбери действие:"
+    )
+
+
 @router.message(Command("transport"))
 async def cmd_transport(message: Message, state: FSMContext) -> None:
     if not await is_owner(message.from_user.id):
@@ -104,12 +135,20 @@ async def cmd_transport(message: Message, state: FSMContext) -> None:
     if args:
         query = parse_query(args)
         if query is None:
-            await message.answer(query_help())
+            if _looks_like_city(args):
+                await search_flow.start_search_flow_from_city(
+                    message, state, args, mode="all"
+                )
+                return
+            await message.answer(
+                _usage_text("transport", args),
+                reply_markup=main_menu_reply_kb(),
+            )
             return
         await run_text_search(message, query)
         return
     await message.answer(
-        "🚆 <b>Транспорт</b>\n\nВыбери действие:",
+        _transport_menu_text(),
         reply_markup=transport_menu_kb(),
     )
 
@@ -122,7 +161,15 @@ async def cmd_bus(message: Message, state: FSMContext) -> None:
     if args:
         query = parse_query(args)
         if query is None:
-            await message.answer(query_help())
+            if _looks_like_city(args):
+                await search_flow.start_search_flow_from_city(
+                    message, state, args, mode="bus"
+                )
+                return
+            await message.answer(
+                _usage_text("bus", args),
+                reply_markup=main_menu_reply_kb(),
+            )
             return
         await run_text_search(message, query, sources={"atlasbus"})
         return
@@ -137,7 +184,15 @@ async def cmd_train(message: Message, state: FSMContext) -> None:
     if args:
         query = parse_query(args)
         if query is None:
-            await message.answer(query_help())
+            if _looks_like_city(args):
+                await search_flow.start_search_flow_from_city(
+                    message, state, args, mode="train"
+                )
+                return
+            await message.answer(
+                _usage_text("train", args),
+                reply_markup=main_menu_reply_kb(),
+            )
             return
         await run_text_search(message, query, sources={"pass_rw"})
         return
@@ -183,7 +238,21 @@ async def cb_menu_transport(callback: CallbackQuery) -> None:
     await callback.answer()
     await render(
         callback,
-        "🚆 <b>Транспорт</b>\n\nВыбери действие:",
+        _transport_menu_text(),
+        transport_menu_kb(),
+    )
+
+
+@router.callback_query(F.data == "menu:hint")
+async def cb_menu_hint(callback: CallbackQuery) -> None:
+    if not await is_owner(callback.from_user.id):
+        return
+    await callback.answer()
+    await render(
+        callback,
+        _usage_text("transport")
+        + "\n\n"
+        "Можно и по кнопкам: выбери транспорт, города и дату.",
         transport_menu_kb(),
     )
 

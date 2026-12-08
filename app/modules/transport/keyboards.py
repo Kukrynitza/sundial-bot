@@ -90,6 +90,12 @@ def transport_menu_kb() -> InlineKeyboardMarkup:
                     callback_data="menu:watches",
                 )
             ],
+            [
+                InlineKeyboardButton(
+                    text="💡 Подсказка",
+                    callback_data="menu:hint",
+                )
+            ],
             [InlineKeyboardButton(text="🏠 Меню", callback_data="menu:main")],
         ]
     )

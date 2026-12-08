@@ -57,6 +57,32 @@ async def start_search_flow(
     await _start_search(event, state, mode)
 
 
+async def start_search_flow_from_city(
+    event: Message | CallbackQuery,
+    state: FSMContext,
+    from_city: str,
+    mode: str | None = None,
+) -> None:
+    """Быстрый вход: город отправления уже известен из аргумента команды."""
+    if not await _allowed(event):
+        return
+    await state.clear()
+    if mode:
+        await state.update_data(mode=mode)
+    await state.update_data(from_city=from_city, step="to")
+    await _start_to(event, state)
+
+
+def _mode_hint(mode: str | None) -> str:
+    if mode == "bus":
+        return "💡 Можно сразу: <code>/bus Минск Гомель 20.12</code>"
+    if mode == "train":
+        return "💡 Можно сразу: <code>/train Минск Гомель 20.12</code>"
+    if mode == "all":
+        return "💡 Можно сразу: <code>/transport Минск Гомель 20.12</code>"
+    return "💡 Можно сразу: <code>Минск Гомель 20.12</code>"
+
+
 async def _render(event: Message | CallbackQuery, text: str, keyboard=None) -> None:
     return await render(event, text, keyboard)
 
@@ -120,7 +146,8 @@ async def _start_from(
     await _render(
         event,
         "🔎 <b>Поиск билетов</b>\n\n"
-        "Выбери город <b>отправления</b> или введи его текстом:",
+        "Выбери город <b>отправления</b> или введи его текстом:\n\n"
+        f"{_mode_hint(mode)}",
         cities_kb("from", back=False),
     )
 
@@ -135,7 +162,8 @@ async def _start_to(event: Message | CallbackQuery, state: FSMContext) -> None:
         event,
         "🔎 <b>Поиск билетов</b>\n\n"
         f"Откуда: <b>{_esc(data.get('from_city'))}</b>\n\n"
-        "Выбери город <b>прибытия</b> или введи его текстом:",
+        "Выбери город <b>прибытия</b> или введи его текстом:\n\n"
+        "💡 Можно сразу: <code>Гомель 20.12</code>",
         cities_kb("to"),
     )
 

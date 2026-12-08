@@ -179,6 +179,15 @@ async def main() -> None:
     step = await send_callback("menu:main", step)
     print("MAIN AGAIN:", step.text[:80].replace("\n", " | "))
 
+    step = await send_text("/bus Минск")
+    print("BUS PARTIAL:", step.text[:140].replace("\n", " | "))
+    print("BUS PARTIAL CALLBACKS:", callbacks(step)[:6])
+
+    step = await send_callback("menu:main", step)
+    step = await send_callback("menu:transport", step)
+    step = await send_callback("menu:hint", step)
+    print("HINT:", step.text[:160].replace("\n", " | "))
+
     step = await send_text("/train Минск Полоцк 2026-12-09")
     print("TRAIN CMD:", step.text[:160].replace("\n", " | "))
     print("TRAIN CMD CALLBACKS:", callbacks(step)[:5])
