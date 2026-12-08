@@ -147,6 +147,21 @@ app/
 
 Подробнее: `app/modules/_template/README.md`.
 
+## Деплой
+
+Бот работает через long polling, входящие порты не нужны. Подойдёт бесплатный
+Linux с постоянным диском: Oracle Cloud Always Free или старый Android + Termux.
+
+```bash
+docker compose up -d --build
+docker compose logs -f
+```
+
+Подробно: `deploy/README.md`.
+
+Перед запуском на сервере останови локального бота — иначе два polling-инстанса
+с одним токеном конфликтуют.
+
 ## Ограничения
 
 - БЧ может временно блокировать IP после серии запросов.
