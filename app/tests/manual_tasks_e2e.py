@@ -183,6 +183,11 @@ async def main() -> None:
     step = await send_text("завтра в 15:00 созвон с врачом")
     print("DRAFT:", step.text[:180].replace("\n", " | "))
 
+    step = await send_callback("draft:rewrite", step)
+    print("REWRITE PROMPT:", step.text.replace("\n", " | ")[:140])
+    step = await send_text("послезавтра в 12:00 купить билеты")
+    print("REWRITE DRAFT:", step.text[:180].replace("\n", " | "))
+
     step = await send_callback("draft:save", step)
     print("SAVED:", step.text[:180].replace("\n", " | "))
 

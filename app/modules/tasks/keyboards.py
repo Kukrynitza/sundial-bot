@@ -270,6 +270,12 @@ def draft_kb() -> InlineKeyboardMarkup:
                 InlineKeyboardButton(text="✅ Сохранить", callback_data="draft:save"),
                 InlineKeyboardButton(text="✏️ Изменить", callback_data="draft:edit"),
             ],
+            [
+                InlineKeyboardButton(
+                    text="🎤 Перезаписать",
+                    callback_data="draft:rewrite",
+                )
+            ],
             [InlineKeyboardButton(text="❌ Отмена", callback_data="draft:cancel")],
         ]
     )

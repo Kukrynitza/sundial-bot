@@ -6,7 +6,7 @@ from datetime import date, datetime, time, timedelta
 from io import BytesIO
 
 from aiogram import F, Router
-from aiogram.filters import Command
+from aiogram.filters import Command, StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, Message
@@ -43,6 +43,7 @@ from .parsing import (
     parse_date_text,
     parse_time_range,
     parse_time_text,
+    parse_time_text_without_date,
 )
 
 log = logging.getLogger(__name__)
@@ -56,6 +57,7 @@ class TaskStates(StatesGroup):
     waiting_text = State()
     edit_field = State()
     pick_date = State()
+    rewrite = State()
 
 
 def _payload(draft: TaskDraft) -> dict:
@@ -349,7 +351,7 @@ async def cb_tasks_view(callback: CallbackQuery, state: FSMContext) -> None:
 # --- voice and text input -------------------------------------------------
 
 
-@router.message(F.voice)
+@router.message(F.voice, ~StateFilter(TaskStates.edit_field, TaskStates.rewrite))
 async def handle_voice(message: Message, state: FSMContext) -> None:
     if not await _allowed(message) or message.voice is None or message.bot is None:
         return
@@ -512,6 +514,93 @@ async def cb_draft_kind(callback: CallbackQuery, state: FSMContext) -> None:
         await callback.answer("Теперь мероприятие")
     await _save_draft(state, draft)
     await render(callback, format_draft(draft), draft_kb())
+
+
+@router.callback_query(F.data == "draft:rewrite")
+async def cb_draft_rewrite(callback: CallbackQuery, state: FSMContext) -> None:
+    if not await _allowed(callback):
+        return
+    draft = await _load_draft(state)
+    if draft is None:
+        await callback.answer("Черновик потерялся", show_alert=True)
+        return
+    await callback.answer()
+    await state.set_state(TaskStates.rewrite)
+    await render(
+        callback,
+        "🎤 <b>Перезапись</b>\n\n"
+        "Продиктуй или напиши задачу заново одним сообщением. "
+        "Старый черновик заменится новым.",
+        None,
+    )
+
+
+@router.message(TaskStates.rewrite, F.voice)
+async def handle_rewrite_voice(message: Message, state: FSMContext) -> None:
+    if not await _allowed(message) or message.voice is None or message.bot is None:
+        return
+    old = await _load_draft(state)
+    if old is None:
+        await state.clear()
+        await message.answer("Черновик потерялся, начни заново.")
+        return
+    status = await message.answer("🎤 Разбираю заново…")
+    try:
+        buffer = BytesIO()
+        await message.bot.download(message.voice, destination=buffer)
+        draft = await ai.extract_from_audio(
+            buffer.getvalue(),
+            message.voice.mime_type or "audio/ogg",
+        )
+    except ai.AiError as exc:
+        await status.edit_text(
+            f"Не смог разобрать: {_error(exc)}\n\nСкажи ещё раз или напиши."
+        )
+        return
+    except Exception:
+        log.exception("Ошибка перезаписи голосом")
+        await status.edit_text("Не смог скачать голосовое. Скажи ещё раз или напиши.")
+        return
+
+    draft = _merge_rewrite(old, draft)
+    await _save_draft(state, draft)
+    await status.edit_text(format_draft(draft), reply_markup=draft_kb())
+
+
+@router.message(TaskStates.rewrite, F.text, ~F.text.startswith("/"))
+async def handle_rewrite_text(message: Message, state: FSMContext) -> None:
+    if not await _allowed(message):
+        return
+    text = (message.text or "").strip()
+    if not text:
+        return
+    old = await _load_draft(state)
+    if old is None:
+        await state.clear()
+        await message.answer("Черновик потерялся, начни заново.")
+        return
+    status = await message.answer("Разбираю заново…")
+    try:
+        draft = await ai.extract_from_text(text)
+    except ai.AiError as exc:
+        await status.edit_text(
+            f"Не смог разобрать: {_error(exc)}\n\nСкажи ещё раз или напиши."
+        )
+        return
+
+    draft = _merge_rewrite(old, draft)
+    await _save_draft(state, draft)
+    await status.edit_text(format_draft(draft), reply_markup=draft_kb())
+
+
+def _merge_rewrite(old: TaskDraft, new: TaskDraft) -> TaskDraft:
+    if not new.category and old.category:
+        new.category = old.category
+    if new.due_time is None:
+        new.remind_before = 0
+    elif old.due_time is not None:
+        new.remind_before = old.remind_before
+    return new
 
 
 @router.callback_query(F.data == "draft:back")
@@ -1009,6 +1098,109 @@ def _confirm_batch_kb(action: str, view: str):
 # --- edit text ------------------------------------------------------------
 
 
+@router.message(TaskStates.edit_field, F.voice)
+async def handle_edit_voice(message: Message, state: FSMContext) -> None:
+    if not await _allowed(message) or message.voice is None or message.bot is None:
+        return
+    data = await state.get_data()
+    if data.get("mode") != "draft":
+        await message.answer("После сохранения правка только текстом.")
+        return
+    field = data.get("field")
+    if field not in {"title", "date", "time", "end", "notes", "category"}:
+        return
+
+    status = await message.answer("🎤 Распознаю…")
+    try:
+        buffer = BytesIO()
+        await message.bot.download(message.voice, destination=buffer)
+        raw = await ai.transcribe_audio(
+            buffer.getvalue(),
+            message.voice.mime_type or "audio/ogg",
+        )
+    except ai.AiError as exc:
+        await status.edit_text(f"Не смог распознать: {_error(exc)}")
+        return
+    except Exception:
+        log.exception("Ошибка голосовой правки поля")
+        await status.edit_text("Не смог скачать голосовое.")
+        return
+
+    text = await _field_text_from_voice(field, raw)
+    if not text:
+        await status.edit_text("Не понял. Скажи ещё раз или напиши.")
+        return
+
+    draft = await _load_draft(state)
+    if draft is None:
+        await state.clear()
+        await status.edit_text("Черновик потерялся, начни заново.")
+        return
+
+    updated = _update_draft(draft, field, text)
+    if updated is None:
+        await status.edit_text("Не понял. Скажи ещё раз или напиши.")
+        return
+    await _save_draft(state, updated)
+    await status.edit_text(format_draft(updated), reply_markup=draft_kb())
+
+
+async def _parse_by_ai(text: str) -> TaskDraft | None:
+    try:
+        return await ai.extract_from_text(text)
+    except ai.AiError:
+        return None
+
+
+async def _field_text_from_voice(field: str, raw: str) -> str | None:
+    text = (raw or "").strip()
+    if not text:
+        return None
+    low = text.lower()
+
+    if field in {"title", "notes", "category"}:
+        return text
+
+    if field == "date":
+        if "без даты" in low:
+            return "без даты"
+        found = parse_date_text(text)
+        if found is not None:
+            return found.isoformat()
+        parsed = await _parse_by_ai(text)
+        return parsed.due_date.isoformat() if parsed and parsed.due_date else None
+
+    if field == "time":
+        if "без времени" in low or "убрать время" in low:
+            return "-"
+        time_range = parse_time_range(text)
+        if time_range is not None:
+            return f"{time_range[0]:%H:%M}–{time_range[1]:%H:%M}"
+        found_time = parse_time_text(text)
+        if found_time is not None:
+            return found_time.strftime("%H:%M")
+        parsed = await _parse_by_ai(text)
+        if parsed and parsed.due_time:
+            if parsed.is_event and parsed.end_time:
+                return f"{parsed.due_time:%H:%M}–{parsed.end_time:%H:%M}"
+            return parsed.due_time.strftime("%H:%M")
+        return None
+
+    if field == "end":
+        found_date = parse_date_text(text)
+        found_time = parse_time_text_without_date(text)
+        if found_time is not None:
+            if found_date is not None:
+                return f"{found_date:%d.%m} {found_time:%H:%M}"
+            return found_time.strftime("%H:%M")
+        parsed = await _parse_by_ai(text)
+        if parsed and parsed.end_time:
+            if parsed.end_date and parsed.end_date != parsed.due_date:
+                return f"{parsed.end_date:%d.%m} {parsed.end_time:%H:%M}"
+            return parsed.end_time.strftime("%H:%M")
+    return None
+
+
 @router.message(TaskStates.edit_field, F.text, ~F.text.startswith("/"))
 async def handle_edit_field(message: Message, state: FSMContext) -> None:
     if not await _allowed(message):
@@ -1068,7 +1260,7 @@ async def handle_edit_field(message: Message, state: FSMContext) -> None:
             end_time = task.end_time or task.due_time
             if text.lower() not in {"-", "без конца"}:
                 end_date = parse_date_text(text) or end_date
-                end_time = parse_time_text(text) or end_time
+                end_time = parse_time_text_without_date(text) or end_time
             if end_date is None:
                 await message.answer("Не понял дату конца. Напиши, например, 12.12 18:00.")
                 return
@@ -1242,7 +1434,7 @@ def _update_draft(draft: TaskDraft, field: str, text: str) -> TaskDraft | None:
         end_time = draft.end_time or draft.due_time
         if text.lower() not in {"-", "без конца"}:
             end_date = parse_date_text(text) or end_date
-            end_time = parse_time_text(text) or end_time
+            end_time = parse_time_text_without_date(text) or end_time
         if end_date is None:
             return None
         start = datetime.combine(
@@ -1292,21 +1484,24 @@ def _current_for(field: str, item) -> str:
 
 def _edit_prompt(field: str, is_event: bool = False, current: str = "") -> str:
     if field == "title":
-        return "✏️ Введи новое название:"
+        return "✏️ Введи новое название: текстом или голосом."
     if field == "category":
-        return "🏷 Введи категорию: работа, дом, здоровье… или «-», чтобы убрать"
+        return "🏷 Введи категорию: текстом или голосом, или «-», чтобы убрать"
     if field == "date":
-        return "📅 Введи дату: сегодня, завтра, 20.12 или «без даты»"
+        return "📅 Введи дату текстом или голосом: сегодня, завтра, 20.12."
     if field == "time":
         if is_event:
             return (
-                f"🕒 Сейчас {current}. Введи начало (14:00) "
+                f"🕒 Сейчас {current}. Скажи или напиши начало (14:00) "
                 "или интервал (14:00–16:00)."
             )
-        return "🕒 Введи время: 15:00 или «без времени»"
+        return "🕒 Введи время текстом или голосом: 15:00 или «без времени»"
     if field == "end":
-        return f"🏁 Сейчас конец {current}. Введи новый: 18:00 или 12.12 18:00."
-    return "📝 Введи заметки: текст или «-», чтобы очистить"
+        return (
+            f"🏁 Сейчас конец {current}. Скажи или напиши новый: "
+            "18:00 или 12.12 18:00."
+        )
+    return "📝 Введи заметки текстом или голосом; «-» очищает."
 
 
 async def _category_prompt(user_id: int) -> str:

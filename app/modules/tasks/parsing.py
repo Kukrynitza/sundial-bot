@@ -18,6 +18,7 @@ _RANGE_WORDS_RE = re.compile(
     r"\bс\s+(\d{1,2})(?:[:.](\d{2}))?\s+до\s+(\d{1,2})(?:[:.](\d{2}))?\b",
     re.I,
 )
+_DATE_TOKEN_RE = re.compile(r"\b\d{1,2}[./]\d{1,2}(?:[./]\d{2,4})?\b")
 
 _WEEKDAYS = {
     "понедельник": 0,
@@ -111,6 +112,12 @@ def parse_time_text(text: str) -> time | None:
         return time(0, 0)
 
     return None
+
+
+def parse_time_text_without_date(text: str) -> time | None:
+    """Не путает дату 12.12 с временем 12:12."""
+    cleaned = _DATE_TOKEN_RE.sub(" ", text or "")
+    return parse_time_text(cleaned)
 
 
 def parse_datetime_text(text: str, today: date | None = None) -> tuple[date | None, time | None]:
