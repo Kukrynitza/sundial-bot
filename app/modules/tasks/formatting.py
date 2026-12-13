@@ -13,6 +13,26 @@ def _esc(value: object) -> str:
     return html.escape(str(value or ""))
 
 
+def recurrence_label(code: str) -> str:
+    if not code:
+        return "нет"
+    mapping = {
+        "daily": "ежедневно",
+        "weekly": "еженедельно",
+        "monthly": "ежемесячно",
+        "yearly": "ежегодно",
+    }
+    if code in mapping:
+        return mapping[code]
+    if code.startswith("every:"):
+        try:
+            days = int(code.split(":", 1)[1])
+        except ValueError:
+            return code
+        return f"каждые {days} дн"
+    return code
+
+
 def format_lead(minutes: int) -> str:
     if minutes <= 0:
         return "без напоминания"
@@ -77,6 +97,8 @@ def format_draft(draft: TaskDraft) -> str:
     category = _category_line(draft.category)
     if category:
         lines.append(category)
+    if draft.is_event and draft.recurrence:
+        lines.append(f"🔁 Повтор: {recurrence_label(draft.recurrence)}")
     if draft.notes:
         lines.append(f"📝 {_esc(draft.notes)}")
     if draft.remind_before > 0 and draft.due_date is not None and draft.due_time is not None:
@@ -101,6 +123,10 @@ def format_task_card(task: Task) -> str:
     category = _category_line(task.category)
     if category:
         lines.append(category)
+    if task.is_event and task.recurrence:
+        lines.append(f"🔁 Повтор: {recurrence_label(task.recurrence)}")
+    if task.repeat_days > 0:
+        lines.append(f"🔁 Каждые {task.repeat_days} дн")
     if task.notes:
         lines.append(f"📝 {_esc(task.notes)}")
     if (

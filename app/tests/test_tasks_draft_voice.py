@@ -49,11 +49,13 @@ def test_merge_resets_reminder_without_time() -> None:
         due_time=time(10, 0),
         remind_before=60,
         category="дом",
+        recurrence="daily",
     )
     new = TaskDraft(title="Новое")
     merged = _merge_rewrite(old, new)
     assert merged.category == "дом"
     assert merged.remind_before == 0
+    assert merged.recurrence == "daily"
 
 
 @pytest.mark.asyncio

@@ -48,6 +48,16 @@ TASKS_WEBAPP_SECRET=...
 GROUP_CHAT_ID=-1001234567890
 ```
 
+Напоминание о продлении сервера:
+
+```env
+HOSTING_URL=https://bot-hosting.net/dash/deployments/...
+HOSTING_REPEAT_DAYS=4
+HOSTING_FIRST_DUE=2026-12-17
+```
+
+`/hosting` показывает статус, «Продлил» сдвигает срок на 4 дня.
+
 1. Создай **приватную** группу и включи в ней **«Темы»**.
 2. Добавь бота и сделай админом с правом **«Управлять темами»**.
 3. В группе отправь **`/chatid`** и скопируй `ID чата` в `GROUP_CHAT_ID`.
@@ -72,7 +82,7 @@ GROUP_CHAT_ID=-1001234567890
 
 ```text
 Подсказки команд установлены: start, menu, transport, ..., tasks
-Планировщик запущен: 4 задач
+Планировщик запущен: 5 задач
 Start polling
 Run polling for bot @Bel3Trans3Bot
 ```

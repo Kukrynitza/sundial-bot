@@ -94,7 +94,9 @@ async def main() -> None:
     async def fake_list():
         return list(remote.values())
 
-    async def fake_create_event(title, notes, category, start, end, remind_before):
+    async def fake_create_event(
+        title, notes, category, start, end, remind_before, recurrence=""
+    ):
         description = (f"#{category}\n" if category else "") + notes
         events["e1"] = {
             "event_id": "e1",
@@ -102,13 +104,24 @@ async def main() -> None:
             "description": description,
             "start": start.strftime("%Y-%m-%dT%H:%M"),
             "end": end.strftime("%Y-%m-%dT%H:%M"),
+            "recurrence": recurrence,
         }
         return "e1"
 
     async def fake_update_event(
-        event_id, title, notes, category, start, end, remind_before
+        event_id,
+        title,
+        notes,
+        category,
+        start,
+        end,
+        remind_before,
+        recurrence="",
+        was_recurring=False,
     ):
-        await fake_create_event(title, notes, category, start, end, remind_before)
+        await fake_create_event(
+            title, notes, category, start, end, remind_before, recurrence
+        )
 
     async def fake_delete_event(event_id):
         events.pop(event_id, None)
@@ -198,6 +211,9 @@ async def main() -> None:
     step = await send_callback("tasks:add", step)
     step = await send_text("в субботу с 10 до 12 ярмарка вакансий, работа")
     print("EVENT DRAFT:", step.text[:200].replace("\n", " | "))
+    step = await send_callback("draft:field:repeat", step)
+    step = await send_callback("draft:repeat:daily", step)
+    print("REPEAT DRAFT:", step.text[:200].replace("\n", " | "))
     step = await send_callback("draft:save", step)
     print("EVENT SAVED:", step.text[:200].replace("\n", " | "))
     print("CALENDAR:", events.get("e1"))

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import html
 import logging
+import re
 from datetime import date, datetime, time, timedelta
 from io import BytesIO
 
@@ -11,16 +12,17 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, Message
 
-from app.core import clock, topics
+from app.core import clock, db as core_db, topics
 from app.core.config import settings
 from app.core.owner import is_owner
 from app.core.ui import main_menu_reply_kb, render
 
-from . import ai, google_tasks, service, storage
+from . import ai, google_tasks, hosting, service, storage
 from .formatting import (
     format_draft,
     format_task_card,
     format_task_list,
+    recurrence_label,
     split_text,
 )
 from .keyboards import (
@@ -30,7 +32,9 @@ from .keyboards import (
     draft_kb,
     draft_reminder_kb,
     edit_kb,
+    hosting_kb,
     kind_kb,
+    recurrence_kb,
     reminder_kb,
     reschedule_kb,
     task_card_kb,
@@ -71,6 +75,7 @@ def _payload(draft: TaskDraft) -> dict:
         "remind_before": draft.remind_before,
         "kind": draft.kind,
         "category": draft.category,
+        "recurrence": draft.recurrence,
     }
 
 
@@ -113,6 +118,7 @@ def _from_payload(data: dict) -> TaskDraft:
         category=str(data.get("category") or ""),
         end_date=end_date,
         end_time=end_time,
+        recurrence=str(data.get("recurrence") or ""),
     )
 
 
@@ -165,6 +171,7 @@ def _as_task(draft: TaskDraft) -> TaskDraft:
     draft.kind = KIND_TASK
     draft.end_date = None
     draft.end_time = None
+    draft.recurrence = ""
     return draft
 
 
@@ -295,6 +302,92 @@ async def reply_tasks(message: Message, state: FSMContext) -> None:
         return
     await state.clear()
     await _show_menu(message)
+
+
+@router.message(Command("hosting"))
+async def cmd_hosting(message: Message, state: FSMContext) -> None:
+    if not await _allowed(message):
+        return
+    await state.clear()
+    parts = (message.text or "").split(maxsplit=1)
+    try:
+        task = await hosting.get_task(message.from_user.id)
+        if task is None:
+            task = await hosting.ensure(message.from_user.id)
+    except Exception:
+        log.exception("Не удалось получить задачу продления")
+        await message.answer("Не смог подготовить задачу продления.")
+        return
+
+    if len(parts) == 2 and task is not None:
+        ok, new_date = _parse_date_input(parts[1])
+        if not ok or new_date is None:
+            await message.answer("Не понял дату. Напиши, например: /hosting 17.12")
+            return
+        try:
+            if task.remote_id:
+                await google_tasks.update_task(
+                    task.remote_id,
+                    hosting.TITLE,
+                    hosting.notes(),
+                    new_date,
+                )
+            await storage.set_due(task.id, message.from_user.id, new_date, None)
+            await storage.set_status(task.id, message.from_user.id, "open")
+            await core_db.set_kv(hosting.KV_NOTIFIED, "")
+            task = await hosting.get_task(message.from_user.id)
+        except Exception:
+            log.exception("Не удалось перенести продление")
+            await message.answer("Не смог обновить дату продления.")
+            return
+
+    if task is None:
+        await message.answer("Задача продления не создана.")
+        return
+    await message.answer(
+        hosting.status_text(task),
+        reply_markup=hosting_kb(hosting.link()),
+    )
+
+
+@router.callback_query(F.data == "hosting:done")
+async def cb_hosting_done(callback: CallbackQuery) -> None:
+    if not await _allowed(callback):
+        return
+    try:
+        task = await hosting.advance(callback.from_user.id, hosting.repeat_days())
+    except Exception:
+        log.exception("Не удалось продлить")
+        await callback.answer("Не удалось продлить", show_alert=True)
+        return
+    await callback.answer("Продлено")
+    if task is None:
+        return
+    await render(
+        callback,
+        hosting.status_text(task),
+        hosting_kb(hosting.link()),
+    )
+
+
+@router.callback_query(F.data == "hosting:plus1")
+async def cb_hosting_plus1(callback: CallbackQuery) -> None:
+    if not await _allowed(callback):
+        return
+    try:
+        task = await hosting.advance(callback.from_user.id, 1)
+    except Exception:
+        log.exception("Не удалось отложить")
+        await callback.answer("Не удалось отложить", show_alert=True)
+        return
+    await callback.answer("+1 день")
+    if task is None:
+        return
+    await render(
+        callback,
+        hosting.status_text(task),
+        hosting_kb(hosting.link()),
+    )
 
 
 @router.callback_query(F.data == "menu:tasks")
@@ -596,11 +689,44 @@ async def handle_rewrite_text(message: Message, state: FSMContext) -> None:
 def _merge_rewrite(old: TaskDraft, new: TaskDraft) -> TaskDraft:
     if not new.category and old.category:
         new.category = old.category
+    if not new.recurrence and old.recurrence:
+        new.recurrence = old.recurrence
     if new.due_time is None:
         new.remind_before = 0
     elif old.due_time is not None:
         new.remind_before = old.remind_before
     return new
+
+
+@router.callback_query(F.data.startswith("draft:repeat:"))
+async def cb_draft_repeat(callback: CallbackQuery, state: FSMContext) -> None:
+    if not await _allowed(callback):
+        return
+    parts = callback.data.split(":")
+    if len(parts) != 3:
+        return
+    code = parts[2]
+    draft = await _load_draft(state)
+    if draft is None:
+        await callback.answer("Черновик потерялся", show_alert=True)
+        return
+    if not draft.is_event:
+        await callback.answer("Повтор есть только у мероприятия", show_alert=True)
+        return
+    if code == "custom":
+        await callback.answer()
+        await state.set_state(TaskStates.edit_field)
+        await state.update_data(mode="draft", field="repeat")
+        await render(
+            callback,
+            "🔁 Через сколько дней повторять? Напиши число, например 4.",
+            None,
+        )
+        return
+    draft.recurrence = "" if code == "none" else code
+    await _save_draft(state, draft)
+    await callback.answer("Готово")
+    await render(callback, format_draft(draft), draft_kb())
 
 
 @router.callback_query(F.data == "draft:back")
@@ -629,11 +755,24 @@ async def cb_draft_field(callback: CallbackQuery, state: FSMContext) -> None:
     if not await _allowed(callback):
         return
     field = callback.data.split(":")[2]
-    if field not in {"title", "date", "time", "end", "notes", "category", "reminder"}:
+    if field not in {
+        "title",
+        "date",
+        "time",
+        "end",
+        "notes",
+        "category",
+        "reminder",
+        "repeat",
+    }:
         return
     draft = await _load_draft(state)
     if draft is None:
         await callback.answer("Черновик потерялся", show_alert=True)
+        return
+    if field == "repeat":
+        await callback.answer()
+        await render(callback, "🔁 Как повторять?", recurrence_kb())
         return
     if field == "reminder":
         if draft.due_time is None:
@@ -904,7 +1043,17 @@ async def cb_task_field(callback: CallbackQuery, state: FSMContext) -> None:
     if len(parts) != 5:
         return
     field, task_id_text, view_text = parts[2], parts[3], parts[4]
-    if field not in {"title", "date", "time", "end", "notes", "category", "reminder", "kind"}:
+    if field not in {
+        "title",
+        "date",
+        "time",
+        "end",
+        "notes",
+        "category",
+        "reminder",
+        "kind",
+        "repeat",
+    }:
         return
     try:
         task_id = int(task_id_text)
@@ -914,6 +1063,17 @@ async def cb_task_field(callback: CallbackQuery, state: FSMContext) -> None:
     task = await service.get_task(task_id, callback.from_user.id)
     if task is None:
         await callback.answer("Задача не найдена", show_alert=True)
+        return
+    if field == "repeat":
+        if not task.is_event:
+            await callback.answer("Повтор есть только у мероприятия", show_alert=True)
+            return
+        await callback.answer()
+        await render(
+            callback,
+            "🔁 Как повторять?",
+            recurrence_kb(task_id=task_id, view=view),
+        )
         return
     if field == "kind":
         await callback.answer()
@@ -944,6 +1104,55 @@ async def cb_task_field(callback: CallbackQuery, state: FSMContext) -> None:
         else _edit_prompt(field, task.is_event, _current_for(field, task))
     )
     await render(callback, prompt, None)
+
+
+@router.callback_query(F.data.startswith("task:repeat:"))
+async def cb_task_repeat(callback: CallbackQuery, state: FSMContext) -> None:
+    if not await _allowed(callback):
+        return
+    parts = callback.data.split(":")
+    if len(parts) != 5:
+        return
+    code = parts[2]
+    try:
+        task_id = int(parts[3])
+    except ValueError:
+        return
+    view = parts[4] if parts[4] in VIEWS else "today"
+    if code == "custom":
+        await callback.answer()
+        await state.set_state(TaskStates.edit_field)
+        await state.update_data(
+            mode="task",
+            field="repeat",
+            task_id=task_id,
+            view=view,
+        )
+        await render(
+            callback,
+            "🔁 Через сколько дней повторять? Напиши число, например 4.",
+            None,
+        )
+        return
+    try:
+        task = await service.edit_recurrence(
+            task_id,
+            callback.from_user.id,
+            "" if code == "none" else code,
+        )
+    except google_tasks.GoogleTasksError as exc:
+        await callback.answer(str(exc), show_alert=True)
+        return
+    await callback.answer("Готово")
+    await state.clear()
+    if task is None:
+        await render(callback, "Мероприятие не найдено.", back_to_tasks_kb(view))
+        return
+    await render(
+        callback,
+        format_task_card(task),
+        task_card_kb(task.id, view, task.is_done, task.is_event),
+    )
 
 
 @router.callback_query(F.data.startswith("task:remind:"))
@@ -1209,7 +1418,15 @@ async def handle_edit_field(message: Message, state: FSMContext) -> None:
     mode = data.get("mode")
     field = data.get("field")
     text = (message.text or "").strip()
-    if field not in {"title", "date", "time", "end", "notes", "category"} or not text:
+    if field not in {
+        "title",
+        "date",
+        "time",
+        "end",
+        "notes",
+        "category",
+        "repeat",
+    } or not text:
         return
 
     if mode == "draft":
@@ -1251,6 +1468,19 @@ async def handle_edit_field(message: Message, state: FSMContext) -> None:
             category = normalize_category("" if text == "-" else text)
             task = await service.edit_category(
                 task_id, message.from_user.id, category
+            )
+        elif field == "repeat":
+            if not task.is_event:
+                await message.answer("Повтор есть только у мероприятия.")
+                return
+            days = _parse_repeat_days(text)
+            if days is None:
+                await message.answer("Не понял. Напиши число дней, например 4.")
+                return
+            task = await service.edit_recurrence(
+                task_id,
+                message.from_user.id,
+                f"every:{days}" if days > 1 else "daily",
             )
         elif field == "end":
             if not task.is_event:
@@ -1427,6 +1657,13 @@ def _update_draft(draft: TaskDraft, field: str, text: str) -> TaskDraft | None:
                 draft.due_time = new_time
                 if not had_time and draft.remind_before == 0:
                     draft.remind_before = 10
+    elif field == "repeat":
+        if not draft.is_event:
+            return None
+        days = _parse_repeat_days(text)
+        if days is None:
+            return None
+        draft.recurrence = f"every:{days}" if days > 1 else "daily"
     elif field == "end":
         if not draft.is_event:
             return None
@@ -1470,7 +1707,19 @@ def _parse_date_input(value: str) -> tuple[bool, date | None]:
     return (parsed is not None), parsed
 
 
+def _parse_repeat_days(value: str) -> int | None:
+    match = re.search(r"\d{1,3}", value or "")
+    if not match:
+        return None
+    days = int(match.group(0))
+    if not 1 <= days <= 365:
+        return None
+    return days
+
+
 def _current_for(field: str, item) -> str:
+    if field == "repeat":
+        return recurrence_label(getattr(item, "recurrence", ""))
     if field == "time":
         if item.due_time is None:
             return "не задано"
@@ -1500,6 +1749,11 @@ def _edit_prompt(field: str, is_event: bool = False, current: str = "") -> str:
         return (
             f"🏁 Сейчас конец {current}. Скажи или напиши новый: "
             "18:00 или 12.12 18:00."
+        )
+    if field == "repeat":
+        return (
+            f"🔁 Сейчас повтор: {current}. Через сколько дней повторять? "
+            "Напиши число, например 4."
         )
     return "📝 Введи заметки текстом или голосом; «-» очищает."
 

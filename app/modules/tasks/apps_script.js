@@ -24,7 +24,7 @@ const DEFAULT_CALENDAR_TITLE = 'SunDial';
 const MAX_TITLE = 1024;
 const MAX_NOTES = 8192;
 const MAX_REMIND = 40320;
-const VERSION = 'tasks-v2';
+const VERSION = 'tasks-v3';
 
 function doGet() {
   return json({ ok: true, service: 'sundial-tasks', version: VERSION });
@@ -157,6 +157,31 @@ function doPost(e) {
       case 'event_update': {
         const eventId = String(body.event_id || '');
         const event = cleanEvent(body.event);
+        const calendar = getCalendar();
+        const recurrence = buildRecurrence(event.recurrence, event.start);
+        const wasRecurring = Boolean(body.was_recurring);
+
+        if (recurrence) {
+          const series = calendar.getEventSeriesById(eventId);
+          if (!series) throw new Error('event not found');
+          series.setTitle(event.title);
+          series.setRecurrence(recurrence, event.start, event.end);
+          applyEventDetails(series, event);
+          return json({ ok: true, event_id: eventId });
+        }
+
+        if (wasRecurring) {
+          const created = calendar.createEvent(
+            event.title,
+            event.start,
+            event.end
+          );
+          applyEventDetails(created, event);
+          const series = calendar.getEventSeriesById(eventId);
+          if (series) series.deleteEventSeries();
+          return json({ ok: true, event_id: created.getId() });
+        }
+
         const existing = getCalendarEvent(eventId);
         existing.setTitle(event.title);
         existing.setTime(event.start, event.end);
@@ -166,7 +191,12 @@ function doPost(e) {
 
       case 'event_delete': {
         const eventId = String(body.event_id || '');
-        getCalendarEvent(eventId).deleteEvent();
+        const series = getCalendar().getEventSeriesById(eventId);
+        if (series) {
+          series.deleteEventSeries();
+        } else {
+          getCalendarEvent(eventId).deleteEvent();
+        }
         return json({ ok: true });
       }
 
@@ -307,6 +337,14 @@ function cleanEvent(input) {
   if (!isFinite(remind) || remind < 0) remind = 0;
   if (remind > MAX_REMIND) remind = MAX_REMIND;
 
+  const recurrence = String(input.recurrence || '').trim().slice(0, 24);
+  if (
+    recurrence &&
+    !/^(daily|weekly|monthly|yearly|every:\d{1,3})$/.test(recurrence)
+  ) {
+    throw new Error('bad recurrence');
+  }
+
   return {
     title: title,
     notes: notes,
@@ -314,7 +352,64 @@ function cleanEvent(input) {
     start: start,
     end: end,
     remind: remind,
+    recurrence: recurrence,
   };
+}
+
+function weekdayEnum(day) {
+  return [
+    CalendarApp.Weekday.SUNDAY,
+    CalendarApp.Weekday.MONDAY,
+    CalendarApp.Weekday.TUESDAY,
+    CalendarApp.Weekday.WEDNESDAY,
+    CalendarApp.Weekday.THURSDAY,
+    CalendarApp.Weekday.FRIDAY,
+    CalendarApp.Weekday.SATURDAY,
+  ][day];
+}
+
+function monthEnum(month) {
+  return [
+    CalendarApp.Month.JANUARY,
+    CalendarApp.Month.FEBRUARY,
+    CalendarApp.Month.MARCH,
+    CalendarApp.Month.APRIL,
+    CalendarApp.Month.MAY,
+    CalendarApp.Month.JUNE,
+    CalendarApp.Month.JULY,
+    CalendarApp.Month.AUGUST,
+    CalendarApp.Month.SEPTEMBER,
+    CalendarApp.Month.OCTOBER,
+    CalendarApp.Month.NOVEMBER,
+    CalendarApp.Month.DECEMBER,
+  ][month];
+}
+
+function buildRecurrence(code, start) {
+  if (!code) return null;
+
+  const recurrence = CalendarApp.newRecurrence();
+  if (code === 'daily') {
+    recurrence.addDailyRule();
+  } else if (code === 'weekly') {
+    recurrence.addWeeklyRule().onlyOnWeekday(weekdayEnum(start.getDay()));
+  } else if (code === 'monthly') {
+    recurrence.addMonthlyRule().onlyOnMonthDay(start.getDate());
+  } else if (code === 'yearly') {
+    recurrence
+      .addYearlyRule()
+      .onlyOnMonthDay(start.getDate())
+      .onlyInMonth(monthEnum(start.getMonth()));
+  } else if (code.indexOf('every:') === 0) {
+    const days = parseInt(code.slice(6), 10);
+    if (!isFinite(days) || days < 1 || days > 365) {
+      throw new Error('bad recurrence');
+    }
+    recurrence.addDailyRule().interval(days);
+  } else {
+    throw new Error('bad recurrence');
+  }
+  return recurrence;
 }
 
 function applyEventDetails(event, data) {
@@ -330,7 +425,11 @@ function applyEventDetails(event, data) {
 }
 
 function createCalendarEvent(data) {
-  const event = getCalendar().createEvent(data.title, data.start, data.end);
+  const calendar = getCalendar();
+  const recurrence = buildRecurrence(data.recurrence, data.start);
+  const event = recurrence
+    ? calendar.createEventSeries(data.title, data.start, data.end, recurrence)
+    : calendar.createEvent(data.title, data.start, data.end);
   applyEventDetails(event, data);
   return event;
 }
@@ -366,18 +465,41 @@ function listEvents(startValue, endValue) {
   const end = parseDateOnly(endValue);
   end.setDate(end.getDate() + 1);
 
-  return getCalendar()
-    .getEvents(start, end)
-    .map(function (event) {
-      return {
-        event_id: event.getId(),
-        title: event.getTitle() || '',
-        description: event.getDescription() || '',
-        start: formatDateTime(event.getStartTime()),
-        end: formatDateTime(event.getEndTime()),
-        reminders: event.getPopupReminders() || [],
-      };
-    });
+  const items = getCalendar().getEvents(start, end);
+  const byId = {};
+  const now = new Date();
+  now.setHours(0, 0, 0, 0);
+
+  items.forEach(function (event) {
+    const id = event.getId();
+    const eventStart = event.getStartTime();
+    const current = byId[id];
+    if (!current) {
+      byId[id] = { event: event, start: eventStart };
+      return;
+    }
+    const eventFuture = eventStart.getTime() >= now.getTime();
+    const currentFuture = current.start.getTime() >= now.getTime();
+    if (eventFuture) {
+      if (!currentFuture || eventStart.getTime() < current.start.getTime()) {
+        byId[id] = { event: event, start: eventStart };
+      }
+    } else if (!currentFuture && eventStart.getTime() > current.start.getTime()) {
+      byId[id] = { event: event, start: eventStart };
+    }
+  });
+
+  return Object.keys(byId).map(function (id) {
+    const event = byId[id].event;
+    return {
+      event_id: id,
+      title: event.getTitle() || '',
+      description: event.getDescription() || '',
+      start: formatDateTime(event.getStartTime()),
+      end: formatDateTime(event.getEndTime()),
+      reminders: event.getPopupReminders() || [],
+    };
+  });
 }
 
 function cleanTask(task) {

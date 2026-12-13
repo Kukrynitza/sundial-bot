@@ -121,6 +121,7 @@ async def create_event(
     start: datetime,
     end: datetime,
     remind_before: int,
+    recurrence: str = "",
 ) -> str:
     data = await _call(
         "event_create",
@@ -131,6 +132,7 @@ async def create_event(
             "start": start.strftime("%Y-%m-%dT%H:%M"),
             "end": end.strftime("%Y-%m-%dT%H:%M"),
             "remind_before": remind_before,
+            "recurrence": recurrence,
         },
     )
     event_id = str(data.get("event_id") or "")
@@ -147,10 +149,13 @@ async def update_event(
     start: datetime,
     end: datetime,
     remind_before: int,
-) -> None:
-    await _call(
+    recurrence: str = "",
+    was_recurring: bool = False,
+) -> str:
+    data = await _call(
         "event_update",
         event_id=event_id,
+        was_recurring=was_recurring,
         event={
             "title": title,
             "notes": notes,
@@ -158,8 +163,10 @@ async def update_event(
             "start": start.strftime("%Y-%m-%dT%H:%M"),
             "end": end.strftime("%Y-%m-%dT%H:%M"),
             "remind_before": remind_before,
+            "recurrence": recurrence,
         },
     )
+    return str(data.get("event_id") or event_id)
 
 
 async def delete_event(event_id: str) -> None:

@@ -158,14 +158,25 @@ async def _create_event(user_id: int, draft: TaskDraft) -> Task:
         return await _create_task(user_id, draft)
     start, end = span
     title = draft.title.strip() or "Мероприятие"
-    remote_id = await google_tasks.create_event(
-        title,
-        draft.notes,
-        draft.category,
-        start,
-        end,
-        draft.remind_before,
-    )
+    if draft.recurrence:
+        remote_id = await google_tasks.create_event(
+            title,
+            draft.notes,
+            draft.category,
+            start,
+            end,
+            draft.remind_before,
+            recurrence=draft.recurrence,
+        )
+    else:
+        remote_id = await google_tasks.create_event(
+            title,
+            draft.notes,
+            draft.category,
+            start,
+            end,
+            draft.remind_before,
+        )
     try:
         return await storage.create_task(
             user_id,
@@ -180,6 +191,7 @@ async def _create_event(user_id: int, draft: TaskDraft) -> Task:
             end_date=end.date(),
             end_time=end.time(),
             remote_kind=REMOTE_CALENDAR,
+            recurrence=draft.recurrence,
         )
     except Exception:
         try:
@@ -418,19 +430,40 @@ async def delete_task(task_id: int, user_id: int) -> bool:
     return await storage.delete_task(task_id, user_id)
 
 
-async def _push_event(task: Task, user_id: int) -> None:
+async def _push_event(
+    task: Task,
+    user_id: int,
+    was_recurring: bool | None = None,
+) -> None:
     span = task_span(task)
     if task.remote_id and span is not None:
         start, end = span
-        await google_tasks.update_event(
-            task.remote_id,
-            task.title,
-            task.notes,
-            task.category,
-            start,
-            end,
-            task.remind_before,
-        )
+        if was_recurring is None:
+            was_recurring = bool(task.recurrence)
+        if task.recurrence or was_recurring:
+            new_id = await google_tasks.update_event(
+                task.remote_id,
+                task.title,
+                task.notes,
+                task.category,
+                start,
+                end,
+                task.remind_before,
+                recurrence=task.recurrence,
+                was_recurring=was_recurring,
+            )
+        else:
+            new_id = await google_tasks.update_event(
+                task.remote_id,
+                task.title,
+                task.notes,
+                task.category,
+                start,
+                end,
+                task.remind_before,
+            )
+        if new_id and new_id != task.remote_id:
+            await storage.set_remote_id(task.id, user_id, new_id)
 
 
 async def _push_task(task: Task) -> None:
@@ -534,6 +567,38 @@ async def edit_category(task_id: int, user_id: int, category: str) -> Task | Non
     updated = await storage.get_task(task_id, user_id)
     if updated is not None and updated.is_event:
         await _push_event(updated, user_id)
+    return await storage.get_task(task_id, user_id)
+
+
+async def edit_recurrence(
+    task_id: int,
+    user_id: int,
+    recurrence: str,
+) -> Task | None:
+    task = await storage.get_task(task_id, user_id)
+    if task is None or not task.is_event:
+        return task
+    old_recurrence = task.recurrence
+    await storage.set_recurrence(task_id, user_id, recurrence)
+    updated = await storage.get_task(task_id, user_id)
+    if updated is not None:
+        await _push_event(
+            updated,
+            user_id,
+            was_recurring=bool(old_recurrence),
+        )
+    return await storage.get_task(task_id, user_id)
+
+
+async def edit_repeat_days(
+    task_id: int,
+    user_id: int,
+    days: int,
+) -> Task | None:
+    task = await storage.get_task(task_id, user_id)
+    if task is None:
+        return None
+    await storage.set_repeat_days(task_id, user_id, max(0, days))
     return await storage.get_task(task_id, user_id)
 
 

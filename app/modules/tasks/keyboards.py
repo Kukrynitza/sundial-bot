@@ -215,6 +215,7 @@ def edit_kb(
     ]
     if is_event:
         rows.append([button("Конец", "end")])
+        rows.append([button("Повтор", "repeat")])
     bottom: list[InlineKeyboardButton] = []
     if is_event or has_time:
         bottom.append(button("Напоминание", "reminder"))
@@ -237,6 +238,47 @@ def kind_kb(task_id: int, view: str, is_event: bool) -> InlineKeyboardMarkup:
                 )
             ],
             *nav_rows(back=f"task:edit:{task_id}:{view}"),
+        ]
+    )
+
+
+def recurrence_kb(
+    *,
+    task_id: int | None = None,
+    view: str = "today",
+) -> InlineKeyboardMarkup:
+    if task_id is None:
+        prefix = "draft:repeat:"
+        back = "draft:edit"
+    else:
+        prefix = f"task:repeat:"
+        back = f"task:edit:{task_id}:{view}"
+
+    def button(label: str, code: str) -> InlineKeyboardButton:
+        data = prefix + code
+        if task_id is not None:
+            data += f":{task_id}:{view}"
+        return InlineKeyboardButton(text=label, callback_data=data)
+
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [button("Нет", "none"), button("Ежедневно", "daily")],
+            [button("Еженедельно", "weekly"), button("Ежемесячно", "monthly")],
+            [button("Ежегодно", "yearly")],
+            [button("Каждые N дней", "custom")],
+            [InlineKeyboardButton(text="⬅️ Назад", callback_data=back)],
+        ]
+    )
+
+
+def hosting_kb(url: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="🔗 Открыть панель", url=url)],
+            [
+                InlineKeyboardButton(text="✅ Продлил", callback_data="hosting:done"),
+                InlineKeyboardButton(text="⏰ +1 день", callback_data="hosting:plus1"),
+            ],
         ]
     )
 
@@ -298,6 +340,9 @@ def draft_edit_kb(is_event: bool = False, has_time: bool = True) -> InlineKeyboa
     if is_event:
         rows.append(
             [InlineKeyboardButton(text="Конец", callback_data="draft:field:end")]
+        )
+        rows.append(
+            [InlineKeyboardButton(text="Повтор", callback_data="draft:field:repeat")]
         )
     bottom: list[InlineKeyboardButton] = []
     if is_event or has_time:

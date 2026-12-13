@@ -25,6 +25,8 @@ CREATE TABLE IF NOT EXISTS tasks (
     end_date TEXT,
     end_time TEXT,
     remote_kind TEXT NOT NULL DEFAULT 'tasks',
+    recurrence TEXT NOT NULL DEFAULT '',
+    repeat_days INTEGER NOT NULL DEFAULT 0,
     created_at REAL NOT NULL,
     updated_at REAL NOT NULL
 );
@@ -53,6 +55,8 @@ CREATE TABLE tasks_v2 (
     end_date TEXT,
     end_time TEXT,
     remote_kind TEXT NOT NULL DEFAULT 'tasks',
+    recurrence TEXT NOT NULL DEFAULT '',
+    repeat_days INTEGER NOT NULL DEFAULT 0,
     created_at REAL NOT NULL,
     updated_at REAL NOT NULL
 );
@@ -74,6 +78,8 @@ _EXTRA_COLUMNS = {
     "end_date": "TEXT",
     "end_time": "TEXT",
     "remote_kind": "TEXT NOT NULL DEFAULT 'tasks'",
+    "recurrence": "TEXT NOT NULL DEFAULT ''",
+    "repeat_days": "INTEGER NOT NULL DEFAULT 0",
 }
 
 _UPDATABLE = {
@@ -90,6 +96,8 @@ _UPDATABLE = {
     "end_date",
     "end_time",
     "remote_kind",
+    "recurrence",
+    "repeat_days",
 }
 
 
@@ -114,6 +122,8 @@ def _row_to_task(row: Any) -> Task:
         end_date=date.fromisoformat(str(row["end_date"])) if row["end_date"] else None,
         end_time=dt_time.fromisoformat(str(end_time)) if end_time else None,
         remote_kind=str(row["remote_kind"] or REMOTE_TASKS),
+        recurrence=str(row["recurrence"] or ""),
+        repeat_days=int(row["repeat_days"] or 0),
         created_at=float(row["created_at"]) if row["created_at"] is not None else None,
         updated_at=float(row["updated_at"]) if row["updated_at"] is not None else None,
     )
@@ -155,6 +165,8 @@ async def create_task(
     end_date: date | None = None,
     end_time: dt_time | None = None,
     remote_kind: str = REMOTE_TASKS,
+    recurrence: str = "",
+    repeat_days: int = 0,
 ) -> Task:
     now = time.time()
     db = await core_db.connect()
@@ -164,8 +176,9 @@ async def create_task(
             INSERT INTO tasks(
                 user_id, remote_id, title, notes, due_date, due_time,
                 remind_before, reminded_at, status, kind, category,
-                end_date, end_time, remote_kind, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 'open', ?, ?, ?, ?, ?, ?, ?)
+                end_date, end_time, remote_kind, recurrence, repeat_days,
+                created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 user_id,
@@ -180,6 +193,8 @@ async def create_task(
                 end_date.isoformat() if end_date else None,
                 end_time.strftime("%H:%M") if end_time else None,
                 remote_kind,
+                recurrence,
+                repeat_days,
                 now,
                 now,
             ),
@@ -348,6 +363,14 @@ async def set_kind(task_id: int, user_id: int, kind: str) -> None:
 
 async def set_remote_kind(task_id: int, user_id: int, remote_kind: str) -> None:
     await _update_field(task_id, user_id, "remote_kind", remote_kind)
+
+
+async def set_recurrence(task_id: int, user_id: int, recurrence: str) -> None:
+    await _update_field(task_id, user_id, "recurrence", recurrence)
+
+
+async def set_repeat_days(task_id: int, user_id: int, days: int) -> None:
+    await _update_field(task_id, user_id, "repeat_days", days)
 
 
 async def set_remote_id(task_id: int, user_id: int, remote_id: str) -> None:

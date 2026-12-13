@@ -54,6 +54,8 @@ def command_target(command: str) -> str | None:
         return topics.TRANSPORT
     if command == "tasks" or command.startswith("tasks_"):
         return topics.CALENDAR
+    if command == "hosting":
+        return topics.CALENDAR
     return None
 
 

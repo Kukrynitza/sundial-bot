@@ -24,6 +24,13 @@ class Settings(BaseSettings):
 
     group_chat_id: int | None = None
 
+    hosting_url: str = (
+        "https://bot-hosting.net/dash/deployments/"
+        "efca2bef-0601-4d5f-9a52-0744459f41f7"
+    )
+    hosting_repeat_days: int = 4
+    hosting_first_due: str = "2026-12-17"
+
     @property
     def allowed_ids(self) -> set[int]:
         raw = self.allowed_user_ids.strip()

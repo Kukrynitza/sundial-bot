@@ -20,6 +20,7 @@ class TaskDraft:
     category: str = ""
     end_date: date | None = None
     end_time: time | None = None
+    recurrence: str = ""
 
     @property
     def is_event(self) -> bool:
@@ -43,6 +44,8 @@ class Task:
     end_date: date | None = None
     end_time: time | None = None
     remote_kind: str = REMOTE_TASKS
+    recurrence: str = ""
+    repeat_days: int = 0
     created_at: float | None = None
     updated_at: float | None = None
 
