@@ -24,6 +24,7 @@ class MovieHit:
     popularity: float
     score: float = 0.0
     aliases: list[str] = field(default_factory=list)
+    director: str = ""
 
     @property
     def is_tv(self) -> bool:
@@ -52,6 +53,7 @@ class MovieCard:
     seasons: int | None = None
     my_rating: float | None = None
     in_watchlist: bool = False
+    director: str = ""
 
     @property
     def is_tv(self) -> bool:

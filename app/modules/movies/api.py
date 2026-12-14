@@ -308,6 +308,59 @@ def _media_path(media_type: str, tmdb_id: int) -> str:
     return f"/{kind}/{int(tmdb_id)}"
 
 
+def _director_from_crew(crew: object) -> str:
+    if not isinstance(crew, list):
+        return ""
+    names: list[str] = []
+    for member in crew:
+        if not isinstance(member, dict) or member.get("job") != "Director":
+            continue
+        name = str(member.get("name") or "").strip()
+        if name and name not in names:
+            names.append(name)
+    return ", ".join(names[:2])
+
+
+def _creators_from_details(data: dict) -> str:
+    creators = data.get("created_by")
+    if not isinstance(creators, list):
+        return ""
+    names: list[str] = []
+    for creator in creators:
+        if not isinstance(creator, dict):
+            continue
+        name = str(creator.get("name") or "").strip()
+        if name and name not in names:
+            names.append(name)
+    return ", ".join(names[:2])
+
+
+async def _director_for(media_type: str, tmdb_id: int) -> str:
+    if media_type == "tv":
+        data = await _tmdb_get(
+            _media_path("tv", tmdb_id),
+            {"language": LANGUAGE},
+        )
+        return _creators_from_details(data)
+    data = await _tmdb_get(
+        f"{_media_path('movie', tmdb_id)}/credits",
+        {"language": LANGUAGE},
+    )
+    return _director_from_crew(data.get("crew"))
+
+
+async def attach_directors(hits: list[MovieHit]) -> None:
+    """Дописывает режиссёра/создателя в результаты поиска (без падений)."""
+
+    async def fill(hit: MovieHit) -> None:
+        try:
+            hit.director = await _director_for(hit.media_type, hit.tmdb_id)
+        except TmdbError:
+            log.debug("Не удалось получить режиссёра для %s", hit.tmdb_id)
+
+    await asyncio.gather(*(fill(hit) for hit in hits))
+
+
 async def _account_state(
     media_type: str,
     tmdb_id: int,
@@ -334,11 +387,17 @@ async def _account_state(
 
 
 async def get_card(media_type: str, tmdb_id: int) -> MovieCard:
-    data = await _tmdb_get(
-        _media_path(media_type, tmdb_id),
-        {"language": LANGUAGE},
-    )
+    params = {"language": LANGUAGE}
+    if media_type != "tv":
+        params["append_to_response"] = "credits"
+    data = await _tmdb_get(_media_path(media_type, tmdb_id), params)
     is_tv = media_type == "tv"
+    if is_tv:
+        director = _creators_from_details(data)
+    else:
+        credits = data.get("credits")
+        crew = credits.get("crew") if isinstance(credits, dict) else None
+        director = _director_from_crew(crew)
     title = str(data.get("name" if is_tv else "title") or "").strip()
     original = str(
         data.get("original_name" if is_tv else "original_title") or title
@@ -367,6 +426,7 @@ async def get_card(media_type: str, tmdb_id: int) -> MovieCard:
         seasons=seasons,
         my_rating=my_rating,
         in_watchlist=in_watchlist,
+        director=director,
     )
 
 
@@ -464,6 +524,7 @@ async def rated_items() -> list[RatedItem]:
     tv = await _paginate(f"/account/{account}/rated/tv", common)
     items = [_rated_from_raw(raw, "movie") for raw in movies]
     items.extend(_rated_from_raw(raw, "tv") for raw in tv)
+    items.sort(key=lambda item: item.rated_at or "", reverse=True)
     return items
 
 
@@ -479,4 +540,5 @@ async def watchlist_items() -> list[RatedItem]:
     tv = await _paginate(f"/account/{account}/watchlist/tv", common)
     items = [_rated_from_raw(raw, "movie") for raw in movies]
     items.extend(_rated_from_raw(raw, "tv") for raw in tv)
+    items.sort(key=lambda item: item.rated_at or "", reverse=True)
     return items

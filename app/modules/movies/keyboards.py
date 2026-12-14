@@ -99,5 +99,16 @@ def items_kb(
                 )
             ]
         )
+    if show_rating:
+        file_row = InlineKeyboardButton(
+            text="📄 Все оценки файлом",
+            callback_data="movies:rated_file",
+        )
+    else:
+        file_row = InlineKeyboardButton(
+            text="📄 Весь список файлом",
+            callback_data="movies:watchlist_file",
+        )
+    rows.append([file_row])
     rows.append([InlineKeyboardButton(text="🏠 Меню", callback_data="menu:main")])
     return InlineKeyboardMarkup(inline_keyboard=rows)

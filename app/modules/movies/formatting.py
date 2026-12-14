@@ -22,6 +22,9 @@ def format_card(card: MovieCard, overview_limit: int = 450) -> str:
     lines = [title_line, " · ".join(meta)]
     if card.genres:
         lines.append("🎭 " + ", ".join(_esc(genre) for genre in card.genres))
+    if card.director:
+        role = "Создатель" if card.is_tv else "Режиссёр"
+        lines.append(f"🎬 {role}: {_esc(card.director)}")
     lines.append(f"⭐ TMDB: {card.vote_average:.1f}")
     if card.my_rating is not None:
         lines.append(f"✍️ Моя оценка: <b>{card.my_rating:g}</b>")
@@ -44,12 +47,24 @@ def format_search_results(hits: list[MovieHit]) -> str:
     lines = ["🔍 <b>Нашёл:</b>", "Выбери правильный вариант:"]
     for index, hit in enumerate(hits, 1):
         year = f" ({hit.year})" if hit.year else ""
-        lines.append(f"{index}. {_esc(hit.title)}{year} · {hit.kind_label}")
+        detail = ""
+        if hit.director:
+            role = "создатель" if hit.is_tv else "реж."
+            detail = f" · {role}: {_esc(hit.director)}"
+        lines.append(
+            f"{index}. {_esc(hit.title)}{year} · {hit.kind_label}{detail}"
+        )
     return "\n".join(lines)
 
 
+def _rated_header(title: str, total: int, shown: int) -> str:
+    suffix = f" · последние {shown}" if total > shown else ""
+    return f"{title} · {total}{suffix}"
+
+
 def format_rated(items: list[RatedItem], *, limit: int = 30) -> str:
-    lines = [f"📝 <b>Мои оценки</b> · {len(items)}"]
+    shown = min(len(items), limit)
+    lines = [_rated_header("📝 <b>Мои оценки</b>", len(items), shown)]
     if not items:
         lines.extend(["", "Пока ничего не оценено."])
         return "\n".join(lines)
@@ -60,13 +75,12 @@ def format_rated(items: list[RatedItem], *, limit: int = 30) -> str:
         lines.append(
             f"• <b>{rating}</b> — {_esc(item.title)}{year} · {item.kind_label}"
         )
-    if len(items) > limit:
-        lines.append(f"\n…и ещё {len(items) - limit}")
     return "\n".join(lines)
 
 
 def format_watchlist(items: list[RatedItem], *, limit: int = 30) -> str:
-    lines = [f"🕒 <b>Хочу посмотреть</b> · {len(items)}"]
+    shown = min(len(items), limit)
+    lines = [_rated_header("🕒 <b>Хочу посмотреть</b>", len(items), shown)]
     if not items:
         lines.extend(["", "Список пуст."])
         return "\n".join(lines)
@@ -74,9 +88,25 @@ def format_watchlist(items: list[RatedItem], *, limit: int = 30) -> str:
     for item in items[:limit]:
         year = f" ({item.year})" if item.year else ""
         lines.append(f"• {_esc(item.title)}{year} · {item.kind_label}")
-    if len(items) > limit:
-        lines.append(f"\n…и ещё {len(items) - limit}")
     return "\n".join(lines)
+
+
+def items_txt(items: list[RatedItem], *, watchlist: bool = False) -> bytes:
+    title = "Хочу посмотреть" if watchlist else "Мои оценки"
+    lines = [f"{title} — {len(items)}", ""]
+    for item in items:
+        year = f" ({item.year})" if item.year else ""
+        parts: list[str] = []
+        if not watchlist:
+            rating = f"{item.my_rating:g}" if item.my_rating is not None else "—"
+            parts.append(rating)
+        parts.append(f"{item.title}{year}")
+        parts.append(item.kind_label)
+        date = _watched_date(item.rated_at)
+        if date:
+            parts.append(date)
+        lines.append(" · ".join(parts))
+    return ("\n".join(lines) + "\n").encode("utf-8")
 
 
 def to_letterboxd_rating(value: float | None) -> str:

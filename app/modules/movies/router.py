@@ -21,6 +21,7 @@ from .formatting import (
     format_rated,
     format_search_results,
     format_watchlist,
+    items_txt,
     letterboxd_csv,
 )
 from .keyboards import (
@@ -95,6 +96,7 @@ async def _search(message: Message, state: FSMContext, query: str) -> None:
             "Ничего не нашёл. Проверь название или напиши его иначе."
         )
         return
+    await api.attach_directors(hits)
     await status.edit_text(
         format_search_results(hits),
         reply_markup=results_kb(hits),
@@ -173,6 +175,27 @@ async def _export_csv(message: Message) -> None:
             "CSV для импорта в Letterboxd: letterboxd.com/import\n"
             "Сериалы в экспорт не входят."
         ),
+    )
+
+
+async def _send_items_file(message: Message, *, watchlist: bool) -> None:
+    try:
+        if watchlist:
+            items = await api.watchlist_items()
+        else:
+            items = await api.rated_items()
+    except api.TmdbError as exc:
+        await message.answer(_error(exc))
+        return
+    if not items:
+        await message.answer("Список пуст.")
+        return
+    data = items_txt(items, watchlist=watchlist)
+    filename = "movies_watchlist.txt" if watchlist else "movies_rated.txt"
+    title = "Хочу посмотреть" if watchlist else "Мои оценки"
+    await message.answer_document(
+        BufferedInputFile(data, filename=filename),
+        caption=f"📄 {title}: {len(items)}",
     )
 
 
@@ -301,6 +324,29 @@ async def cb_movies_export(callback: CallbackQuery, state: FSMContext) -> None:
     await state.clear()
     if callback.message is not None:
         await _export_csv(callback.message)
+
+
+@router.callback_query(F.data == "movies:rated_file")
+async def cb_movies_rated_file(callback: CallbackQuery, state: FSMContext) -> None:
+    if not await _allowed(callback):
+        return
+    await callback.answer()
+    await state.clear()
+    if callback.message is not None:
+        await _send_items_file(callback.message, watchlist=False)
+
+
+@router.callback_query(F.data == "movies:watchlist_file")
+async def cb_movies_watchlist_file(
+    callback: CallbackQuery,
+    state: FSMContext,
+) -> None:
+    if not await _allowed(callback):
+        return
+    await callback.answer()
+    await state.clear()
+    if callback.message is not None:
+        await _send_items_file(callback.message, watchlist=True)
 
 
 @router.callback_query(F.data.startswith("movies:pick:"))

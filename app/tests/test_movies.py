@@ -7,6 +7,8 @@ from app.modules.movies import api
 from app.modules.movies.formatting import (
     format_card,
     format_rated,
+    format_search_results,
+    items_txt,
     letterboxd_csv,
     to_letterboxd_rating,
 )
@@ -157,7 +159,7 @@ async def test_smart_search_tolerates_typo(monkeypatch) -> None:
 
 
 @pytest.mark.asyncio
-async def test_get_card_fills_rating_and_watchlist(monkeypatch) -> None:
+async def test_get_card_fills_rating_watchlist_and_director(monkeypatch) -> None:
     async def fake_get(path, params=None):
         if path == "/movie/1":
             return {
@@ -168,6 +170,12 @@ async def test_get_card_fills_rating_and_watchlist(monkeypatch) -> None:
                 "overview": "Описание",
                 "poster_path": "/p.jpg",
                 "vote_average": 8.4,
+                "credits": {
+                    "crew": [
+                        {"job": "Director", "name": "Кристофер Нолан"},
+                        {"job": "Producer", "name": "Эмма Томас"},
+                    ]
+                },
             }
         if path == "/movie/1/account_states":
             return {"rated": {"value": 8.5}, "watchlist": True}
@@ -181,6 +189,53 @@ async def test_get_card_fills_rating_and_watchlist(monkeypatch) -> None:
     assert card.genres == ["Фантастика"]
     assert card.my_rating == 8.5
     assert card.in_watchlist is True
+    assert card.director == "Кристофер Нолан"
+    assert "Режиссёр: Кристофер Нолан" in format_card(card)
+
+
+@pytest.mark.asyncio
+async def test_attach_directors_for_movie_and_tv(monkeypatch) -> None:
+    async def fake_get(path, params=None):
+        if path == "/movie/1/credits":
+            return {
+                "crew": [
+                    {"job": "Director", "name": "Кристофер Нолан"},
+                    {"job": "Director", "name": "Второй Режиссёр"},
+                ]
+            }
+        if path == "/tv/2":
+            return {"created_by": [{"name": "Винс Гиллиган"}]}
+        return {}
+
+    monkeypatch.setattr(api, "_tmdb_get", fake_get)
+    movie = MovieHit(
+        media_type="movie",
+        tmdb_id=1,
+        title="Начало",
+        original_title="Inception",
+        year=2010,
+        overview="",
+        poster_path=None,
+        vote_average=8.4,
+        popularity=100,
+    )
+    tv = MovieHit(
+        media_type="tv",
+        tmdb_id=2,
+        title="Во все тяжкие",
+        original_title="Breaking Bad",
+        year=2008,
+        overview="",
+        poster_path=None,
+        vote_average=8.9,
+        popularity=90,
+    )
+    await api.attach_directors([movie, tv])
+    assert movie.director == "Кристофер Нолан, Второй Режиссёр"
+    assert tv.director == "Винс Гиллиган"
+    text = format_search_results([movie, tv])
+    assert "реж.: Кристофер Нолан" in text
+    assert "создатель: Винс Гиллиган" in text
 
 
 def test_parse_rating() -> None:
@@ -299,6 +354,10 @@ def test_movie_keyboards() -> None:
         vote_average=8.4,
     )
     assert "movies:pick:movie:1" in _callbacks(items_kb([rated_item]))
+    assert "movies:rated_file" in _callbacks(items_kb([rated_item], show_rating=True))
+    assert "movies:watchlist_file" in _callbacks(
+        items_kb([rated_item], show_rating=False)
+    )
 
 
 def test_card_and_list_formatting() -> None:
@@ -340,6 +399,57 @@ def test_card_and_list_formatting() -> None:
     assert "Мои оценки" in listing
     assert "8.5" in listing
     assert "Начало" in listing
+
+
+def test_rated_shows_only_latest_30_and_full_file() -> None:
+    items = [
+        RatedItem(
+            media_type="movie",
+            tmdb_id=index,
+            title=f"Фильм {index}",
+            original_title=f"Movie {index}",
+            year=2000 + index,
+            my_rating=float(index % 10 + 1),
+            rated_at=f"2026-01-{index:02d}T10:00:00Z",
+            poster_path=None,
+            vote_average=7.0,
+        )
+        for index in range(35, 0, -1)
+    ]
+    listing = format_rated(items)
+    assert "Мои оценки" in listing
+    assert "35 · последние 30" in listing
+    assert "…и ещё" not in listing
+    assert "Фильм 1 (" not in listing
+    assert "Фильм 5 (" not in listing
+    assert "Фильм 35" in listing
+    assert "Фильм 6 (" in listing
+
+    data = items_txt(items).decode("utf-8")
+    assert "Мои оценки — 35" in data
+    assert "Фильм 1 (" in data
+    assert "Фильм 35" in data
+    assert data.count("Фильм ") == 35
+
+
+@pytest.mark.asyncio
+async def test_rated_items_sorted_newest_first(monkeypatch) -> None:
+    async def fake_get(path, params=None):
+        if path.endswith("/rated/movies"):
+            return {
+                "results": [
+                    {"id": 1, "title": "Старый", "rating": 7, "rated_at": "2026-01-01T00:00:00Z"},
+                    {"id": 2, "title": "Новый", "rating": 8, "rated_at": "2026-12-01T00:00:00Z"},
+                ],
+                "total_pages": 1,
+            }
+        return {"results": [], "total_pages": 1}
+
+    monkeypatch.setattr(api, "_tmdb_get", fake_get)
+    monkeypatch.setattr("app.modules.movies.api.settings.tmdb_session_id", "sess")
+    monkeypatch.setattr("app.modules.movies.api.settings.tmdb_account_id", "1")
+    items = await api.rated_items()
+    assert [item.title for item in items] == ["Новый", "Старый"]
 
 
 def test_movie_commands_and_callbacks_map_to_topic() -> None:
