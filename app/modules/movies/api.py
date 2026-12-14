@@ -113,6 +113,14 @@ def _clean_search_text(text: str) -> str:
     return " ".join(parts) or text
 
 
+def _query_variants(text: str) -> list[str]:
+    variants = [text]
+    plain = text.replace("ё", "е").replace("Ё", "Е")
+    if plain != text:
+        variants.append(plain)
+    return variants
+
+
 def _parse_year(value: object) -> int | None:
     if not value:
         return None
@@ -164,13 +172,7 @@ def _merge_results(
     en_results: list[dict],
 ) -> list[MovieHit]:
     merged: dict[tuple[str, int], MovieHit] = {}
-    for raw in ru_results:
-        hit = _hit_from_raw(raw)
-        if hit is None or not hit.tmdb_id:
-            continue
-        key = (hit.media_type, hit.tmdb_id)
-        merged[key] = hit
-    for raw in en_results:
+    for raw in (*ru_results, *en_results):
         hit = _hit_from_raw(raw)
         if hit is None or not hit.tmdb_id:
             continue
@@ -261,9 +263,13 @@ async def smart_search(query: str, *, limit: int = 5) -> list[MovieHit]:
     if not query_tokens:
         query_tokens = set(query_norm.split())
 
-    ru = await _search_lang(search_text, "ru-RU")
-    en = await _search_lang(search_text, "en-US")
-    hits = _merge_results(ru, en)
+    batches = await asyncio.gather(
+        *(_raw_search(variant) for variant in _query_variants(search_text))
+    )
+    hits = _merge_results(
+        [raw for batch in batches for raw in batch],
+        [],
+    )
     for hit in hits:
         _score_hit(hit, query_norm, query_tokens, year)
     hits.sort(key=lambda item: (item.score, item.popularity), reverse=True)

@@ -98,6 +98,39 @@ async def test_smart_search_prefers_matching_year(monkeypatch) -> None:
 
 
 @pytest.mark.asyncio
+async def test_smart_search_retries_without_yo(monkeypatch) -> None:
+    queries: list[str] = []
+
+    async def fake_get(path, params=None):
+        if path != "/search/multi":
+            return {}
+        queries.append(params["query"])
+        if "ё" in params["query"]:
+            return {"results": []}
+        if params["language"] == "ru-RU":
+            return {
+                "results": [
+                    {
+                        "media_type": "movie",
+                        "id": 458506,
+                        "title": "На колесах",
+                        "original_title": "Tour de Pharmacy",
+                        "release_date": "2017-07-08",
+                        "popularity": 20,
+                        "vote_average": 6.0,
+                    }
+                ]
+            }
+        return {"results": []}
+
+    monkeypatch.setattr(api, "_tmdb_get", fake_get)
+    hits = await api.smart_search("На колёсах 2017")
+    assert hits and hits[0].tmdb_id == 458506
+    assert "На колёсах" in queries
+    assert "На колесах" in queries
+
+
+@pytest.mark.asyncio
 async def test_smart_search_tolerates_typo(monkeypatch) -> None:
     async def fake_get(path, params=None):
         if path != "/search/multi":
