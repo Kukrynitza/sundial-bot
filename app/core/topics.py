@@ -14,10 +14,12 @@ log = logging.getLogger(__name__)
 GENERAL = "general"
 TRANSPORT = "transport"
 CALENDAR = "calendar"
+MOVIES = "movies"
 
 _TOPIC_TITLES = {
     TRANSPORT: "Транспорт",
     CALENDAR: "Календарь",
+    MOVIES: "Кино",
 }
 
 _threads: dict[str, int] = {}
@@ -28,7 +30,11 @@ def enabled() -> bool:
 
 
 def ready() -> bool:
-    return bool(_threads.get(TRANSPORT)) and bool(_threads.get(CALENDAR))
+    return (
+        bool(_threads.get(TRANSPORT))
+        and bool(_threads.get(CALENDAR))
+        and bool(_threads.get(MOVIES))
+    )
 
 
 def classify(thread_id: int | None) -> str:
@@ -37,6 +43,8 @@ def classify(thread_id: int | None) -> str:
             return TRANSPORT
         if _threads.get(CALENDAR) == thread_id:
             return CALENDAR
+        if _threads.get(MOVIES) == thread_id:
+            return MOVIES
     return GENERAL
 
 

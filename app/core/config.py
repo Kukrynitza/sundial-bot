@@ -31,6 +31,10 @@ class Settings(BaseSettings):
     hosting_repeat_days: int = 4
     hosting_first_due: str = "2026-12-17"
 
+    tmdb_api_key: str = ""
+    tmdb_session_id: str = ""
+    tmdb_account_id: str = ""
+
     @property
     def allowed_ids(self) -> set[int]:
         raw = self.allowed_user_ids.strip()

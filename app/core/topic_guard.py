@@ -13,6 +13,7 @@ log = logging.getLogger(__name__)
 _HINTS = {
     topics.TRANSPORT: "Транспорт — в теме «Транспорт».",
     topics.CALENDAR: "Задачи и мероприятия — в теме «Календарь».",
+    topics.MOVIES: "Кино — в теме «Кино».",
 }
 
 _ALLOWED_ANYWHERE = {"start", "chatid"}
@@ -38,12 +39,14 @@ _TRANSPORT_CALLBACKS = (
 )
 
 _TASK_CALLBACKS = ("menu:tasks", "tasks:", "task:", "draft:")
+_MOVIE_CALLBACKS = ("menu:movies", "movies:")
 
 _TEXT_TARGETS = {
     "📋 Задачи": topics.CALENDAR,
     "✅ Задачи": topics.CALENDAR,
     "🔎 Поиск": topics.TRANSPORT,
     "🔔 Наблюдения": topics.TRANSPORT,
+    "🎬 Кино": topics.MOVIES,
 }
 
 _MENU_TEXTS = {"🏠 Меню", "❓ Помощь"}
@@ -56,12 +59,16 @@ def command_target(command: str) -> str | None:
         return topics.CALENDAR
     if command == "hosting":
         return topics.CALENDAR
+    if command == "movies" or command.startswith("movies_"):
+        return topics.MOVIES
     return None
 
 
 def callback_target(data: str) -> str | None:
     if data.startswith(_TASK_CALLBACKS):
         return topics.CALENDAR
+    if data.startswith(_MOVIE_CALLBACKS):
+        return topics.MOVIES
     if data.startswith(_TRANSPORT_CALLBACKS):
         return topics.TRANSPORT
     return None

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from app.core.ui import main_menu_inline, main_menu_reply_kb
-from app.modules import transport
+from app.modules import movies, transport
 from app.modules.transport.keyboards import transport_menu_kb
 from app.modules.transport.router import _looks_like_city, _usage_text
 
@@ -52,13 +52,25 @@ def test_usage_text_contains_format_and_input() -> None:
     assert "Дата необязательна" in text
 
 
+def test_main_menu_has_movies_section() -> None:
+    callbacks = _callbacks(main_menu_inline((transport.module, movies.module)))
+    assert "menu:movies" in callbacks
+
+
 def test_reply_menu_has_home_and_sections() -> None:
     texts = {
         button.text
         for row in main_menu_reply_kb().keyboard
         for button in row
     }
-    assert {"🏠 Меню", "🔎 Поиск", "📋 Задачи", "🔔 Наблюдения", "❓ Помощь"} <= texts
+    assert {
+        "🏠 Меню",
+        "🔎 Поиск",
+        "📋 Задачи",
+        "🎬 Кино",
+        "🔔 Наблюдения",
+        "❓ Помощь",
+    } <= texts
 
 
 def test_transport_screens_have_tasks_shortcut() -> None:

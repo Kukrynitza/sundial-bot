@@ -15,6 +15,7 @@ def _setup(monkeypatch) -> None:
     topics.reset()
     topics._threads[topics.TRANSPORT] = 5
     topics._threads[topics.CALENDAR] = 6
+    topics._threads[topics.MOVIES] = 7
     monkeypatch.setattr(settings, "group_chat_id", -100)
 
 

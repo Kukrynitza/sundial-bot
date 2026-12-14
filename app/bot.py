@@ -14,11 +14,11 @@ from app.core.db import init_core
 from app.core.scheduler import Scheduler
 from app.core.topic_guard import TopicGuardMiddleware
 from app.core.ui import build_ui_router
-from app.modules import tasks, transport
+from app.modules import movies, tasks, transport
 
 log = logging.getLogger(__name__)
 
-MODULES = (tasks.module, transport.module)
+MODULES = (tasks.module, movies.module, transport.module)
 
 
 async def main() -> None:

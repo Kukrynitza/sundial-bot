@@ -47,8 +47,10 @@ async def test_send_without_group_goes_to_owner(monkeypatch) -> None:
 def test_classify_maps_threads() -> None:
     topics._threads[topics.TRANSPORT] = 11
     topics._threads[topics.CALENDAR] = 12
+    topics._threads[topics.MOVIES] = 13
     assert topics.classify(11) == topics.TRANSPORT
     assert topics.classify(12) == topics.CALENDAR
+    assert topics.classify(13) == topics.MOVIES
     assert topics.classify(None) == topics.GENERAL
     assert topics.classify(99) == topics.GENERAL
     assert topics.ready()
@@ -144,11 +146,13 @@ async def test_setup_creates_missing_topics(monkeypatch) -> None:
     bot = FakeBot()
     await topics.setup(bot)
 
-    assert bot.topics == ["Транспорт", "Календарь"]
+    assert bot.topics == ["Транспорт", "Календарь", "Кино"]
     assert topics.thread_id(topics.TRANSPORT) == 11
     assert topics.thread_id(topics.CALENDAR) == 12
+    assert topics.thread_id(topics.MOVIES) == 13
     assert store["topic:transport"] == "11"
     assert store["topic:calendar"] == "12"
+    assert store["topic:movies"] == "13"
 
 
 @pytest.mark.asyncio
@@ -168,6 +172,7 @@ async def test_setup_reuses_saved_topics(monkeypatch) -> None:
     bot = FakeBot()
     await topics.setup(bot)
 
-    assert bot.topics == ["Календарь"]
+    assert bot.topics == ["Календарь", "Кино"]
     assert topics.thread_id(topics.TRANSPORT) == 77
     assert topics.thread_id(topics.CALENDAR) == 11
+    assert topics.thread_id(topics.MOVIES) == 12

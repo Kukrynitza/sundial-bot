@@ -28,6 +28,8 @@
 - Повтор мероприятия — вручную в черновике или карточке: ежедневно, еженедельно,
   ежемесячно, ежегодно или каждые N дней.
 - Напоминание о продлении сервера с кнопками «Продлил» и «+1 день».
+- Кино: поиск фильмов и сериалов, оценки и watchlist в TMDB, экспорт оценок
+  в CSV для Letterboxd.
 - Необязательные темы в приватной группе: `General` — диктофон (голос → текст),
   `Транспорт` — весь поиск и наблюдения, `Календарь` — задачи, мероприятия
   и напоминания. Включается `GROUP_CHAT_ID`.
@@ -86,6 +88,10 @@ python -m app.bot
 /tasks_week
 /tasks_inbox
 /hosting
+/movies
+/movies_rated
+/movies_watchlist
+/movies_export
 ```
 
 `/menu` — главное меню, из него можно перейти в любой раздел.
@@ -98,6 +104,8 @@ python -m app.bot
 `/tasks` — меню задач. `/tasks_add` — добавить задачу голосом или текстом.
 `/tasks_today`, `/tasks_week` и `/tasks_inbox` — списки.
 `/hosting` — статус продления сервера и кнопки.
+`/movies` — кино: поиск, оценки, watchlist в TMDB; `/movies_export` — CSV
+для Letterboxd. Подробно: `app/modules/movies/README.md`.
 Голосовое сообщение тоже создаёт задачу.
 Задачи уходят в Google Tasks, список **SunDial**, мероприятия — в Google Calendar,
 календарь **SunDial**. Тип определяет Gemini: если назван период — «с 10 до 12» —
@@ -174,6 +182,10 @@ app/
 │  │  ├─ service.py      # создание/закрытие/перенос, синхронизация
 │  │  ├─ storage.py      # SQLite: задачи, события, напоминания
 │  │  └─ apps_script.js  # код для Google Apps Script
+│  ├─ movies/            # кино: поиск, оценки, watchlist в TMDB
+│  │  ├─ api.py          # TMDB: поиск, карточки, оценки, watchlist
+│  │  ├─ router.py       # /movies, ввод оценки, экспорт
+│  │  └─ README.md
 │  └─ _template/         # шаблон для нового модуля
 ├─ bot.py                # сборка модулей и запуск
 └─ cli.py                # запуск поиска без Telegram

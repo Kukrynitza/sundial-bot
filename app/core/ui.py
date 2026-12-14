@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from aiogram import F, Router
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command, CommandStart
+from aiogram.fsm.context import FSMContext
 from aiogram.types import (
     CallbackQuery,
     InlineKeyboardButton,
@@ -22,7 +23,15 @@ from app.core.owner import claim_owner, is_owner
 log = logging.getLogger(__name__)
 
 REPLY_MENU_TEXTS = frozenset(
-    {"🏠 Меню", "🔎 Поиск", "📋 Задачи", "✅ Задачи", "🔔 Наблюдения", "❓ Помощь"}
+    {
+        "🏠 Меню",
+        "🔎 Поиск",
+        "📋 Задачи",
+        "✅ Задачи",
+        "🎬 Кино",
+        "🔔 Наблюдения",
+        "❓ Помощь",
+    }
 )
 
 
@@ -30,8 +39,8 @@ def main_menu_reply_kb() -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
         keyboard=[
             [KeyboardButton(text="🏠 Меню"), KeyboardButton(text="🔎 Поиск")],
-            [KeyboardButton(text="📋 Задачи"), KeyboardButton(text="🔔 Наблюдения")],
-            [KeyboardButton(text="❓ Помощь")],
+            [KeyboardButton(text="📋 Задачи"), KeyboardButton(text="🎬 Кино")],
+            [KeyboardButton(text="🔔 Наблюдения"), KeyboardButton(text="❓ Помощь")],
         ],
         resize_keyboard=True,
         input_field_placeholder="Минск → Витебск 20.12",
@@ -137,17 +146,18 @@ def build_ui_router(modules: Sequence[Module]) -> Router:
     help_text = build_help_text(modules)
 
     @router.message(CommandStart())
-    async def cmd_start(message: Message) -> None:
+    async def cmd_start(message: Message, state: FSMContext) -> None:
         owner = await claim_owner(message.from_user.id)
         if message.from_user.id != owner:
             log.info("Игнорирую /start от %s", message.from_user.id)
             return
+        await state.clear()
         if message.chat.type in {"group", "supergroup"}:
             await message.answer(
                 "Я на связи.\n"
                 "В General голосовые расшифровываются в текст.\n"
                 "Транспорт — в теме «Транспорт», задачи и мероприятия — "
-                "в теме «Календарь».\n"
+                "в теме «Календарь», кино — в теме «Кино».\n"
                 "ID группы: /chatid"
             )
             return
@@ -160,9 +170,10 @@ def build_ui_router(modules: Sequence[Module]) -> Router:
         )
 
     @router.message(Command("menu"))
-    async def cmd_menu(message: Message) -> None:
+    async def cmd_menu(message: Message, state: FSMContext) -> None:
         if not await is_owner(message.from_user.id):
             return
+        await state.clear()
         await message.answer(
             "🏠 <b>Главное меню</b>\n\nВыбери раздел:",
             reply_markup=main_menu_inline(modules),
@@ -187,18 +198,20 @@ def build_ui_router(modules: Sequence[Module]) -> Router:
         await render(callback, help_text, back_to_menu_kb())
 
     @router.message(F.text == "🏠 Меню")
-    async def reply_menu(message: Message) -> None:
+    async def reply_menu(message: Message, state: FSMContext) -> None:
         if not await is_owner(message.from_user.id):
             return
+        await state.clear()
         await message.answer(
             "🏠 <b>Главное меню</b>\n\nВыбери раздел:",
             reply_markup=main_menu_inline(modules),
         )
 
     @router.message(F.text == "❓ Помощь")
-    async def reply_help(message: Message) -> None:
+    async def reply_help(message: Message, state: FSMContext) -> None:
         if not await is_owner(message.from_user.id):
             return
+        await state.clear()
         await message.answer(help_text, reply_markup=main_menu_reply_kb())
 
     @router.message(Command("chatid"))

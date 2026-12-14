@@ -9,6 +9,14 @@ from app.modules.tasks import google_tasks, service, storage
 from app.modules.tasks.models import TaskDraft
 
 
+@pytest.fixture(autouse=True)
+def _no_network_calendar(monkeypatch):
+    async def list_events(start, end):
+        return []
+
+    monkeypatch.setattr(google_tasks, "list_events", list_events)
+
+
 @pytest.mark.asyncio
 async def test_tasks_service_flow(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(db, "DB_PATH", tmp_path / "bot.db")
